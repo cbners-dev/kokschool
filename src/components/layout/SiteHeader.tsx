@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Logo } from '@/components/brand/Logo';
 import { Icon } from '@/components/ui/Icon';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { cn } from '@/lib/cn';
 import { school } from '@/data/school';
 
@@ -134,6 +135,7 @@ export function SiteHeader() {
           </nav>
 
           <div className="hidden items-center gap-2 lg:flex">
+            <ThemeToggle />
             <Link to="/admissions#apply" className="btn-primary !px-4 !py-2.5 text-[13px]">
               Apply for Admission
               <Icon name="ArrowRight" className="h-4 w-4" />
@@ -143,15 +145,18 @@ export function SiteHeader() {
             </Link>
           </div>
 
-          <button
-            type="button"
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-black/10 text-brand-ink lg:hidden"
-            onClick={() => setMobileOpen((v) => !v)}
-            aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={mobileOpen}
-          >
-            <Icon name={mobileOpen ? 'X' : 'Menu'} className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2 lg:hidden">
+            <ThemeToggle />
+            <button
+              type="button"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-black/10 text-brand-ink"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileOpen}
+            >
+              <Icon name={mobileOpen ? 'X' : 'Menu'} className="h-5 w-5" />
+            </button>
+          </div>
         </div>
       </div>
 

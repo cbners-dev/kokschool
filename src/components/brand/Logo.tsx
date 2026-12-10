@@ -14,7 +14,7 @@ export function Logo({
 }) {
   return (
     <Link to="/" className={cn('flex items-center gap-3', className)} aria-label="King of Kings International City Schools — home">
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-black/5">
+      <span className="logo-chip flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-black/5">
         <img
           src="/brand/kok-logo-256.png"
           alt="King of Kings International City Schools crest"

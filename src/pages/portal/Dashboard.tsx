@@ -475,7 +475,7 @@ export default function PortalDashboard() {
           <div className="mt-5 h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={collectionData} barSize={38} margin={{ top: 5, right: 8, left: -18, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#eef0f3" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
                 <YAxis
                   tick={{ fontSize: 11, fill: '#94a3b8' }}

@@ -232,7 +232,7 @@ src/
   lib/               Supabase client, auth/data sync bridge, engagement/date/points helpers
   pages/             Public pages
     portal/          Portal pages by feature
-  store/             Auth store (Supabase session + offline demo fallback), hydrated data store
+  store/             Auth store (Supabase session + offline demo fallback), hydrated data store, theme store
   App.tsx            Route map (public + protected portal)
   main.tsx           Entry point (starts auth restore + data sync)
 ```
@@ -260,6 +260,19 @@ This keeps the UI contract stable while giving the server a single, auditable ac
 - **Verification**: `npm run db:verify` runs the live RLS suite using only the public anon key, then removes its test
   rows. Current result: **27/27 checks passed**. Insert triggers also reject rows whose owner list does not match the
   student in the payload and stop users inserting their own profile or changing their role.
+
+## Day / night mode
+
+- Every public page, the login screen and every portal page can run in a light (day) or dark (night) theme.
+- The switch sits in the public header (desktop actions and the mobile bar), the portal top bar and the login screen.
+  It uses the sun/moon icon and updates instantly without a reload.
+- The choice is saved in `localStorage` (`kok-theme`) and applied by a small inline script in `index.html` before the
+  first paint, so there is no white flash on reload. Visitors with no saved choice follow their OS
+  `prefers-color-scheme` and keep following it until they pick a side.
+- `src/index.css` remaps the neutral surfaces, text ramps, borders, hover states, status tints and chart grid to the
+  brand ink palette. Gold and red brand moments, the crest chip and printed receipts/report cards keep their
+  designed colours.
+- The browser `theme-color` and `color-scheme` are updated with the theme (dark address bar / native controls).
 
 ## Offline & Android/tablet support
 

@@ -5,6 +5,11 @@ import App from './App';
 import './index.css';
 import { bootstrapAuthSession, useAuthStore } from '@/store/useAuthStore';
 import { bootstrapData, setSyncMode, startSyncWatcher } from '@/lib/dataSync';
+import { initTheme } from '@/store/useThemeStore';
+
+// Resolve light/dark before the first interaction (the inline <head> script
+// already applied the stored choice, this also follows later OS changes).
+initTheme();
 
 // Reconnect the portal to Supabase before rendering interactions: restore any
 // signed-in session, start the local -> server write-through watcher, and pull

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuthStore, DEMO_ACCOUNTS, ROLE_LABELS } from '@/store/useAuthStore';
 import { fieldClass } from '@/components/portal/ui';
 
@@ -88,17 +89,20 @@ export default function PortalLogin() {
 
       {/* Form panel */}
       <div className="flex flex-col bg-white">
-        <div className="flex items-center justify-between px-5 py-5 sm:px-8">
+        <div className="flex items-center justify-between gap-3 px-5 py-5 sm:px-8">
           <div className="lg:hidden">
             <Logo showText />
           </div>
-          <Link
-            to="/"
-            className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-brand-red"
-          >
-            Back to website
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          <div className="ml-auto flex items-center gap-3">
+            <ThemeToggle />
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-brand-red"
+            >
+              Back to website
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
         </div>
 
         <div className="flex flex-1 items-center justify-center px-5 py-8 sm:px-8">

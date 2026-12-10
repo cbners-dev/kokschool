@@ -9,6 +9,7 @@
   --brand-red-dark: #b80000;
   --brand-ink: #0b0b0f;
   --brand-cream: #fffbea;
+  --chart-grid: #eef0f3;
   font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
   color-scheme: light;
   font-synthesis: none;
@@ -126,3 +127,318 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ==========================================================================
+   Day / night theme
+   The site is authored with light utility classes. In dark mode we remap the
+   neutral surfaces, borders and text ramps to the brand ink palette while
+   leaving the gold/red brand moments untouched. Brand-coloured surfaces that
+   host ink text re-assert their own foreground below.
+   ========================================================================== */
+
+@layer base {
+  /* Elements that use a bare border utility get a readable dark default. */
+  html.dark *,
+  html.dark *::before,
+  html.dark *::after {
+    border-color: #2a2a35;
+  }
+}
+
+html.dark {
+  color-scheme: dark;
+  --chart-grid: #272733;
+  background-color: #0b0b0f;
+  scrollbar-color: #3a3a46 #0b0b0f;
+}
+
+html.dark body {
+  background-color: #0b0b0f;
+  color: #f6f3ea;
+}
+
+/* Neutral surfaces -------------------------------------------------------- */
+html.dark .bg-white {
+  background-color: #14141b;
+}
+html.dark .bg-white\/90 {
+  background-color: rgba(20, 20, 27, 0.9);
+}
+html.dark .bg-white\/95 {
+  background-color: rgba(20, 20, 27, 0.95);
+}
+html.dark .bg-slate-50 {
+  background-color: #101016;
+}
+html.dark .bg-slate-50\/60 {
+  background-color: rgba(16, 16, 22, 0.6);
+}
+html.dark .bg-slate-100 {
+  background-color: #1c1c26;
+}
+html.dark .bg-slate-200 {
+  background-color: #262631;
+}
+html.dark .bg-brand-cream {
+  background-color: #17161d;
+}
+html.dark .bg-brand-cream\/50 {
+  background-color: rgba(23, 22, 29, 0.5);
+}
+html.dark .bg-brand-cream\/60 {
+  background-color: rgba(23, 22, 29, 0.6);
+}
+html.dark .bg-brand-cream\/70 {
+  background-color: rgba(23, 22, 29, 0.7);
+}
+
+/* Tinted status surfaces --------------------------------------------------- */
+html.dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.12);
+}
+html.dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.2);
+}
+html.dark .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.12);
+}
+html.dark .bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.12);
+}
+html.dark .bg-sky-50 {
+  background-color: rgba(14, 165, 233, 0.12);
+}
+html.dark .bg-orange-50 {
+  background-color: rgba(249, 115, 22, 0.12);
+}
+html.dark .bg-violet-50 {
+  background-color: rgba(139, 92, 246, 0.12);
+}
+
+/* Text ramps --------------------------------------------------------------- */
+html.dark .text-brand-ink {
+  color: #f6f3ea;
+}
+html.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+html.dark .text-slate-600 {
+  color: #aab4c4;
+}
+html.dark .text-slate-500 {
+  color: #97a1b1;
+}
+html.dark .text-slate-400 {
+  color: #8b93a3;
+}
+html.dark .text-slate-300 {
+  color: #6b7280;
+}
+html.dark .text-brand-red {
+  color: #ff6262;
+}
+html.dark .text-brand-red-dark {
+  color: #ff8a8a;
+}
+html.dark .text-brand-gold-dark {
+  color: #fed104;
+}
+html.dark .text-emerald-500,
+html.dark .text-emerald-600 {
+  color: #34d399;
+}
+html.dark .text-emerald-700,
+html.dark .text-emerald-800 {
+  color: #6ee7b7;
+}
+html.dark .text-amber-600,
+html.dark .text-amber-700,
+html.dark .text-amber-800 {
+  color: #fcd34d;
+}
+html.dark .text-rose-500,
+html.dark .text-rose-600,
+html.dark .text-rose-700 {
+  color: #fda4af;
+}
+html.dark .text-sky-600,
+html.dark .text-sky-700 {
+  color: #7dd3fc;
+}
+html.dark .text-orange-700 {
+  color: #fdba74;
+}
+html.dark .text-violet-600 {
+  color: #c4b5fd;
+}
+
+/* Borders, dividers and rings --------------------------------------------- */
+html.dark .border-black\/5 {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html.dark .border-black\/10 {
+  border-color: rgba(255, 255, 255, 0.13);
+}
+html.dark .border-black\/15 {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+html.dark .border-slate-300 {
+  border-color: #33333f;
+}
+html.dark .border-brand-cream {
+  border-color: #2a2833;
+}
+html.dark .border-emerald-200,
+html.dark .border-emerald-300 {
+  border-color: rgba(16, 185, 129, 0.32);
+}
+html.dark .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.32);
+}
+html.dark .border-rose-200,
+html.dark .border-rose-300 {
+  border-color: rgba(244, 63, 94, 0.32);
+}
+html.dark .divide-black\/5 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html.dark .ring-black\/5 {
+  --tw-ring-color: rgba(255, 255, 255, 0.1);
+}
+html.dark .ring-emerald-600\/20 {
+  --tw-ring-color: rgba(16, 185, 129, 0.35);
+}
+html.dark .ring-amber-600\/20 {
+  --tw-ring-color: rgba(245, 158, 11, 0.35);
+}
+html.dark .ring-rose-600\/20 {
+  --tw-ring-color: rgba(244, 63, 94, 0.35);
+}
+html.dark .ring-sky-600\/20 {
+  --tw-ring-color: rgba(14, 165, 233, 0.35);
+}
+html.dark .ring-orange-600\/20 {
+  --tw-ring-color: rgba(249, 115, 22, 0.35);
+}
+
+/* Hover states ------------------------------------------------------------- */
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/70:hover {
+  background-color: #1a1a22;
+}
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #22222c;
+}
+html.dark .hover\:bg-brand-cream:hover,
+html.dark .hover\:bg-brand-cream\/50:hover {
+  background-color: #1d1c25;
+}
+html.dark .hover\:bg-amber-100:hover {
+  background-color: rgba(245, 158, 11, 0.22);
+}
+html.dark .hover\:bg-emerald-100:hover {
+  background-color: rgba(16, 185, 129, 0.22);
+}
+html.dark .hover\:bg-rose-100:hover {
+  background-color: rgba(244, 63, 94, 0.22);
+}
+html.dark .hover\:text-brand-ink:hover {
+  color: #f6f3ea;
+}
+html.dark .hover\:text-brand-red:hover {
+  color: #ff7a7a;
+}
+html.dark .group:hover .group-hover\:text-brand-red {
+  color: #ff7a7a;
+}
+html.dark .disabled\:bg-slate-50:disabled {
+  background-color: #14141b;
+}
+
+/* Placeholders, autofill and native controls ------------------------------ */
+html.dark .placeholder\:text-slate-300::placeholder {
+  color: #5d6472;
+}
+html.dark .placeholder\:text-slate-400::placeholder {
+  color: #6b7280;
+}
+html.dark input:-webkit-autofill,
+html.dark input:-webkit-autofill:hover,
+html.dark input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f6f3ea;
+  -webkit-box-shadow: 0 0 0 1000px #14141b inset;
+  caret-color: #f6f3ea;
+  transition: background-color 9999s ease-out 0s;
+}
+html.dark *,
+html.dark *::before,
+html.dark *::after {
+  --tw-ring-offset-color: #0b0b0f;
+}
+
+/* Shared component classes (declarations inlined by @apply) ---------------- */
+html.dark .heading-display {
+  color: #f7f4ea;
+}
+html.dark .card {
+  background-color: #14141b;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html.dark .btn-gold {
+  color: #0b0b0f;
+}
+html.dark .bg-brand-gold.text-brand-ink,
+html.dark .bg-brand-gold .text-brand-ink {
+  color: #0b0b0f;
+}
+html.dark .btn-outline {
+  background-color: #14141b;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f6f3ea;
+}
+html.dark .btn-outline:hover {
+  border-color: rgba(238, 1, 1, 0.45);
+  color: #ff8a8a;
+}
+html.dark .btn-dark {
+  background-color: #26262f;
+}
+html.dark .btn-dark:hover {
+  background-color: #32323d;
+}
+html.dark .section-eyebrow {
+  color: #ff8a8a;
+}
+html.dark .link-underline {
+  color: #ff8a8a;
+}
+html.dark .link-underline:hover {
+  color: #ffb3b3;
+}
+html.dark .prose-kok {
+  color: #aab4c4;
+}
+html.dark .prose-kok h2,
+html.dark .prose-kok h3 {
+  color: #f6f3ea;
+}
+
+/* The crest keeps its light branded chip so the logo art stays legible. */
+html.dark .logo-chip {
+  background-color: #fffbea !important;
+}
+
+/* Charts ------------------------------------------------------------------- */
+html.dark .recharts-cartesian-grid line {
+  stroke: var(--chart-grid);
+}
+html.dark .recharts-default-tooltip {
+  background-color: #14141b !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #f6f3ea !important;
+}
+html.dark .recharts-tooltip-label,
+html.dark .recharts-tooltip-item {
+  color: #f6f3ea !important;
+}
+

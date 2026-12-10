@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { cn } from '@/lib/cn';
 import { useAuthStore, ROLE_LABELS, DIVISION_LABELS, type Role } from '@/store/useAuthStore';
 import { useDataStore } from '@/store/useDataStore';
@@ -537,6 +538,8 @@ function Topbar({ onMenu, noticeCount }: { onMenu: () => void; noticeCount: numb
           <h1 className="truncate text-base font-bold text-brand-ink sm:text-lg">{meta.title}</h1>
           <p className="hidden truncate text-[11px] text-slate-400 sm:block">{meta.subtitle}</p>
         </div>
+
+        <ThemeToggle />
 
         <Link
           to="/portal/announcements"
