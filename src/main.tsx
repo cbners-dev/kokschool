@@ -3,6 +3,23 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import './index.css';
+import { bootstrapAuthSession, useAuthStore } from '@/store/useAuthStore';
+import { bootstrapData, setSyncMode, startSyncWatcher } from '@/lib/dataSync';
+
+// Reconnect the portal to Supabase before rendering interactions: restore any
+// signed-in session, start the local -> server write-through watcher, and pull
+// the signed-in user's visible data. When Supabase is not configured the app
+// keeps working entirely from its bundled demo dataset.
+if (useAuthStore.getState().isAuthenticated) {
+  setSyncMode('auth');
+} else {
+  setSyncMode('anon');
+}
+startSyncWatcher();
+
+const initialUser = useAuthStore.getState().user;
+if (initialUser?.id) void bootstrapData(initialUser.id);
+void bootstrapAuthSession();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

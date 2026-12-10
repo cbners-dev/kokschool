@@ -2175,6 +2175,56 @@ const seedEngagementSettings: EngagementSettings = {
   kingdomBuilders: 'Weekly devotionals and character challenges',
 };
 
+const seedEnquiries: Enquiry[] = [
+  {
+    id: 'enq-1',
+    name: 'Mrs. Titilayo Ajayi',
+    email: 'titilayo.ajayi@example.com',
+    phone: '+234 802 777 1212',
+    subject: 'Admission enquiry — Primary 2',
+    message:
+      'Good day. We are relocating to Lagos and would like to know if there are spaces in Primary 2 for the coming term. Thank you.',
+    createdAt: '2026-12-05',
+    read: false,
+  },
+];
+
+/** Pristine demo dataset. Used to seed Supabase once and to reset the browser
+ *  after sign-out so one account's data never leaks into the next session. */
+export const SEED_COLLECTIONS = {
+  students: seedStudents,
+  applications: seedApplications,
+  payments: seedPayments,
+  announcements: seedAnnouncements,
+  resources: seedResources,
+  results: seedResults,
+  attendance: seedAttendance,
+  enquiries: seedEnquiries,
+  materials: seedMaterials,
+  timetable: seedTimetable,
+  assignments: seedAssignments,
+  submissions: seedSubmissions,
+  quizzes: seedQuizzes,
+  quizAttempts: seedQuizAttempts,
+  readingResources: seedReadingResources,
+  readingSubmissions: seedReadingSubmissions,
+  pointEntries: seedPointEntries,
+  badges: seedBadges,
+  studentBadges: seedStudentBadges,
+  rewards: seedRewards,
+  redemptions: seedRedemptions,
+  competitions: seedCompetitions,
+  competitionScores: seedCompetitionScores,
+  devotionals: seedDevotionals,
+  characterChallenges: seedCharacterChallenges,
+  characterEntries: seedCharacterEntries,
+  characterNominations: seedCharacterNominations,
+} as const;
+
+export const SEED_SETTINGS = {
+  pointsConfig: seedPointsConfig,
+  engagementSettings: seedEngagementSettings,
+} as const;
 
 export const useDataStore = create<DataState>()(
   persist(
@@ -2207,19 +2257,7 @@ export const useDataStore = create<DataState>()(
       characterEntries: seedCharacterEntries,
       characterNominations: seedCharacterNominations,
       engagementSettings: seedEngagementSettings,
-      enquiries: [
-        {
-          id: 'enq-1',
-          name: 'Mrs. Titilayo Ajayi',
-          email: 'titilayo.ajayi@example.com',
-          phone: '+234 802 777 1212',
-          subject: 'Admission enquiry — Primary 2',
-          message:
-            'Good day. We are relocating to Lagos and would like to know if there are spaces in Primary 2 for the coming term. Thank you.',
-          createdAt: '2026-12-05',
-          read: false,
-        },
-      ],
+      enquiries: seedEnquiries,
       submitApplication: (data) => {
         const reference =
           data.reference ?? `KOK-${new Date().getFullYear()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;

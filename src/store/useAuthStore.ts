@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
+import { bootstrapData, resetDataToSeed, setSyncMode } from '@/lib/dataSync';
 
 export type Role =
   | 'SUPER_ADMIN'
@@ -44,7 +47,8 @@ export const DIVISION_LABELS: Record<Division, string> = {
   ALL: 'All Divisions',
 };
 
-/** Demo accounts for evaluating the portal before Firebase is connected. */
+/** Demo accounts. These mirror the Supabase Auth users with the same emails and
+ *  are used as a graceful fallback when the network or Supabase is unavailable. */
 export interface DemoAccount {
   email: string;
   password: string;
@@ -157,37 +161,151 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
 interface AuthState {
   user: PortalUser | null;
   isAuthenticated: boolean;
-  login: (identifier: string, password: string) => { success: boolean; error?: string };
+  login: (identifier: string, password: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   updateProfile: (updates: Partial<PortalUser>) => void;
 }
 
 const STORAGE_KEY = 'kok:portal-auth-v1';
 
+type ProfileRow = {
+  id: string;
+  legacy_id: string;
+  email: string;
+  name: string;
+  role: Role;
+  division: Division;
+  title: string | null;
+  phone: string | null;
+  linked_student_ids: string[] | null;
+};
+
+function profileToUser(row: ProfileRow): PortalUser {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role,
+    roleLabel: ROLE_LABELS[row.role] ?? 'Portal User',
+    division: row.division,
+    phone: row.phone ?? undefined,
+    title: row.title ?? undefined,
+    linkedStudentIds: row.linked_student_ids ?? [],
+  };
+}
+
+/** Build a usable portal user from Supabase auth metadata when the profiles
+ *  row is not readable yet (e.g. right after account creation). */
+function userFromAuthUser(authUser: User): PortalUser | null {
+  const meta = (authUser.user_metadata ?? {}) as Partial<PortalUser> & { role?: Role };
+  if (!meta.role || !authUser.email) return null;
+  return {
+    id: authUser.id,
+    name: meta.name ?? authUser.email.split('@')[0],
+    email: authUser.email,
+    role: meta.role,
+    roleLabel: ROLE_LABELS[meta.role] ?? 'Portal User',
+    division: meta.division ?? 'ALL',
+    title: meta.title,
+    phone: meta.phone,
+    linkedStudentIds: meta.linkedStudentIds ?? [],
+  };
+}
+
+async function fetchProfile(userId: string): Promise<PortalUser | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  if (error) {
+    console.warn('[auth] could not load profile:', error.message);
+    return null;
+  }
+  return data ? profileToUser(data as ProfileRow) : null;
+}
+
+function errorMessage(error: { message?: string } | null): string {
+  const message = error?.message ?? '';
+  if (/invalid login credentials/i.test(message)) {
+    return 'Incorrect email or password. Use one of the demo accounts below to explore the portal.';
+  }
+  if (/email not confirmed/i.test(message)) {
+    return 'This account has not been confirmed yet. Please contact the school administrator.';
+  }
+  return message || 'Unable to sign in. Please try again.';
+}
+
+/** Network/offline failures fall back to the local demo dataset. Real credential
+ *  errors never do, so the Supabase project remains the source of truth. */
+function isOffline(error: { message?: string; status?: number } | null): boolean {
+  if (!error) return false;
+  const message = error.message ?? '';
+  if (/failed to fetch|network|timeout|load failed|fetch/i.test(message)) return true;
+  return error.status === 0 || error.status === undefined;
+}
+
+function startSync(userId: string) {
+  setSyncMode('auth');
+  void bootstrapData(userId);
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
       user: null,
       isAuthenticated: false,
-      login: (identifier, password) => {
+      login: async (identifier, password) => {
         const email = identifier.trim().toLowerCase();
-        const match = DEMO_ACCOUNTS.find(
-          (a) => a.email.toLowerCase() === email && a.password === password,
+        const demo = DEMO_ACCOUNTS.find(
+          (account) => account.email.toLowerCase() === email && account.password === password,
         );
-        if (!match) {
-          return {
-            success: false,
-            error: 'Incorrect email or password. Use one of the demo accounts below to explore the portal.',
-          };
+
+        if (supabase) {
+          const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+          if (!error && data.user) {
+            const user = (await fetchProfile(data.user.id)) ?? userFromAuthUser(data.user) ?? demo?.user;
+            if (user) {
+              set({ user, isAuthenticated: true });
+              startSync(user.id);
+              return { success: true };
+            }
+          }
+          if (error && !isOffline(error)) {
+            return { success: false, error: errorMessage(error) };
+          }
+          console.warn('[auth] Supabase unavailable, using offline demo mode:', error?.message);
         }
-        set({ user: match.user, isAuthenticated: true });
-        return { success: true };
+
+        if (demo) {
+          set({ user: demo.user, isAuthenticated: true });
+          setSyncMode('anon');
+          return { success: true };
+        }
+
+        return {
+          success: false,
+          error: 'Incorrect email or password. Use one of the demo accounts below to explore the portal.',
+        };
       },
-      logout: () => set({ user: null, isAuthenticated: false }),
+      logout: () => {
+        set({ user: null, isAuthenticated: false });
+        setSyncMode('anon');
+        resetDataToSeed();
+        if (supabase) void supabase.auth.signOut();
+      },
       updateProfile: (updates) => {
         const current = get().user;
         if (!current) return;
-        set({ user: { ...current, ...updates } });
+        const next = { ...current, ...updates };
+        set({ user: next });
+        if (supabase) {
+          void Promise.resolve(
+            supabase
+              .from('profiles')
+              .update({ name: next.name, title: next.title ?? null, phone: next.phone ?? null })
+              .eq('id', next.id),
+          ).then(({ error }) => {
+            if (error) console.warn('[auth] profile update failed:', error.message);
+          });
+        }
       },
     }),
     {
@@ -196,6 +314,49 @@ export const useAuthStore = create<AuthState>()(
     },
   ),
 );
+
+/**
+ * Revalidate the persisted session against Supabase on page load. A valid
+ * session restores the profile and hydrates the school data; a stale one is
+ * cleared so the portal can never act on an expired login.
+ */
+let listenerAttached = false;
+
+export async function bootstrapAuthSession(): Promise<void> {
+  if (!supabase) return;
+
+  if (!listenerAttached) {
+    listenerAttached = true;
+    supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        useAuthStore.setState({ user: null, isAuthenticated: false });
+        setSyncMode('anon');
+        resetDataToSeed();
+      }
+    });
+  }
+
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    console.warn('[auth] session check failed:', error.message);
+    return;
+  }
+
+  const sessionUser = data.session?.user;
+  if (!sessionUser) {
+    if (useAuthStore.getState().isAuthenticated) {
+      useAuthStore.setState({ user: null, isAuthenticated: false });
+    }
+    setSyncMode('anon');
+    resetDataToSeed();
+    return;
+  }
+
+  const user = (await fetchProfile(sessionUser.id)) ?? userFromAuthUser(sessionUser);
+  if (!user) return;
+  useAuthStore.setState({ user, isAuthenticated: true });
+  startSync(sessionUser.id);
+}
 
 export function roleHome(role: Role): string {
   switch (role) {

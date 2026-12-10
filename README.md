@@ -21,12 +21,13 @@ npm run check    # TypeScript type check
 npm run lint     # ESLint
 ```
 
-The public website works immediately with no configuration. The portal runs in **demo mode** with realistic seed
-data stored in the browser, so it can be evaluated before Firebase is connected.
+The public website works immediately with no configuration. The portal is backed by **Supabase Auth + Postgres** with
+Row Level Security, and falls back to the bundled demo dataset if the network or Supabase is unavailable.
 
 ### Demo portal accounts
 
-Open `/portal/login` and click any role to fill the form. The password for all demo accounts is `kok1234`.
+Open `/portal/login` and click any role to fill the form. The password for all demo accounts is `kok1234`. These are
+real Supabase Auth users; their profiles, roles, divisions and linked children live in the `profiles` table.
 
 | Role | Email | Division scope |
 | --- | --- | --- |
@@ -38,8 +39,10 @@ Open `/portal/login` and click any role to fill the form. The password for all d
 | Parent | `parent@kingofkings.sch.ng` | Linked children |
 | Student | `student@kingofkings.sch.ng` | Own record |
 
-Demo data is persisted in the browser under `kok:portal-data-v1` (auth uses `kok:portal-auth-v1`). Remove those keys
-to restore the original seed data.
+Portal data is stored server-side in Supabase. Signed-in users hydrate the store from the rows their role may see, and
+every local mutation is written back through RLS-checked queries. The browser keeps a `kok:portal-data-v1` cache for
+offline continuity (auth uses `kok:portal-auth-v1`); clearing those keys simply re-hydrates from Supabase on next load.
+If Supabase cannot be reached, the portal temporarily uses the bundled demo dataset in offline mode.
 
 ---
 
@@ -77,12 +80,35 @@ git push -u origin main
 
 **3. Backend (Supabase)**
 
-- Create a Supabase project and copy the Project URL and **anon** key into `VITE_SUPABASE_URL` and
-  `VITE_SUPABASE_ANON_KEY`.
-- Enable Row Level Security on every table and mirror the access model in `firebase/firestore.rules` (own record,
-  linked children, division-scoped staff).
-- Until the Supabase client is wired in, the portal keeps running on persisted demo data, so the deployed site is
-  fully usable for review.
+The live project is already provisioned:
+
+- Project URL: `https://fofephefmedoetmmfxuo.supabase.co` (ref `fofephefmedoetmmfxuo`).
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set in Vercel for Production, Preview and Development. The anon
+  key is public by design; all access is enforced by Row Level Security.
+- `supabase/schema.sql` creates `profiles` + `documents`, the helper functions, `updated_at` triggers and the complete
+  RLS policy set. It has been applied to the live project.
+- `supabase/create-demo-users.mjs` creates/repairs the seven demo Auth users (password `kok1234`) and their profiles.
+- The demo dataset has been seeded into `documents` (519 rows across all collections). A fresh project seeds itself
+  automatically the first time any user signs in, via the `seed_documents` RPC.
+- `scripts/verify-supabase.mjs` re-runs 27 live RLS checks (anonymous submit-only, parent/child isolation, student
+  self-access, division-scoped staff, accountant/librarian separation, privilege-escalation attempts).
+
+To provision another environment:
+
+```powershell
+$env:SUPABASE_ACCESS_TOKEN="sbp_..."      # never commit this
+$env:SUPABASE_PROJECT_REF="<project-ref>"
+npm run db:apply
+
+$env:SUPABASE_URL="https://<project-ref>.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY="..."      # server-side script only
+npm run db:users
+
+$env:SUPABASE_ANON_KEY="..."
+npm run db:verify
+```
+
+Never expose the service-role key to the browser and never prefix it with `VITE_`.
 
 **Automatic deploys**
 
@@ -201,46 +227,39 @@ src/
     layout/          Public site header, footer, layout
     portal/          Portal layout, guards, shared UI
     ui/              Icons, page hero, section heading, reveal
-  config/            Firebase initialisation (optional)
+  config/            Firebase initialisation (legacy optional path)
   data/              Public website content model
-  lib/               Class-name helper, engagement/date/points helpers, shared question model
+  lib/               Supabase client, auth/data sync bridge, engagement/date/points helpers
   pages/             Public pages
     portal/          Portal pages by feature
-  store/             Auth store (demo + role model), data store (demo data)
+  store/             Auth store (Supabase session + offline demo fallback), hydrated data store
   App.tsx            Route map (public + protected portal)
-  main.tsx           Entry point
+  main.tsx           Entry point (starts auth restore + data sync)
 ```
 
-## Connecting Firebase (production)
+## Backend (Supabase) reference
 
-1. Create a Firebase project and enable **Authentication (Email/Password)**, **Firestore**, **Storage** and
-   **Functions** as needed.
-2. Copy `.env.example` to `.env.local` and fill in the `VITE_FIREBASE_*` values.
-3. Deploy the rules in `firebase/firestore.rules` and `firebase/storage.rules`.
-4. Replace the demo auth in `src/store/useAuthStore.ts` with Firebase Auth calls, and replace the seed data in
-   `src/store/useDataStore.ts` with Firestore queries. The role and division model is already defined and is the
-   contract the UI uses.
-5. Configure Paystack/Flutterwave with your public key (`VITE_PAYSTACK_PUBLIC_KEY`) and move charge verification to a
-   Cloud Function so secrets never reach the browser.
+The portal stores every collection as a JSON document row in `public.documents`
+(`collection`, `record_id`, `division`, `owner_ids`, `data`) plus an identity row per user in `public.profiles`.
+This keeps the UI contract stable while giving the server a single, auditable access model.
 
-> The current `ApplicationForm` writes to Firestore when Firebase is configured, and always keeps a local portal copy
-> so admissions staff can see it immediately in demo mode.
-
-### Security model
-
-Firestore rules use custom claims (`role` and `division`) and enforce:
-
-- Public users can create admission applications and contact enquiries, but cannot read any records.
-- Staff can read students/applications only within their division claim.
-- Only admins/registrars can update application status.
-- Only accountants/admins can write payments.
-- Only librarians/admins can write library resources.
-- Portal users can read their own record; parents can read linked children.
-- Engagement collections (assignments, quizzes, reading, points, badges, rewards, competitions, devotionals,
-  character challenges and settings) are readable by signed-in users, writable by teachers/librarians/admins within
-  their division, and students can only write their own submissions, attempts, reflections and redemptions.
-- One quiz attempt per student and point-balance checks are intended to be enforced in Cloud Functions/transactions
-  when Firebase is connected.
+- **Auth**: `useAuthStore` signs in through `supabase.auth.signInWithPassword`, restores sessions on reload and loads the
+  matching `profiles` row. Sign-out clears the local cache back to the bundled seed.
+- **Hydration + write-through**: `src/lib/dataSync.ts` seeds an empty project once, pulls all rows the user may see and
+  upserts/deletes local mutations after a short debounce. Failed writes are retried, including on reconnect.
+- **Public forms**: anonymous visitors may only insert into `applications` and `enquiries`; they cannot read anything.
+- **RLS policies** (all in `supabase/schema.sql`):
+  - Public users can create admission applications and contact enquiries, but cannot read any records.
+  - Staff are scoped to their division (`HIGH_SCHOOL`, `NURSERY_PRIMARY`, or `ALL` for whole-school admins).
+  - Registrars manage applications/students/enquiries/payments; accountants manage fees/payments; librarians manage the
+    catalogue; teachers manage learning content, results, attendance and engagement within their division.
+  - Portal users can read their own record; parents/students can read linked children and division-appropriate content.
+  - Students write only their own submissions, quiz/reading attempts, reflections and redemptions; parents may change
+    only library availability or reward stock, never prices or ownership metadata.
+  - `profiles` are readable by the owner (staff may read all) and users can only update their own name/title/phone.
+- **Verification**: `npm run db:verify` runs the live RLS suite using only the public anon key, then removes its test
+  rows. Current result: **27/27 checks passed**. Insert triggers also reject rows whose owner list does not match the
+  student in the payload and stop users inserting their own profile or changing their role.
 
 ## Offline & Android/tablet support
 
@@ -251,8 +270,9 @@ Firestore rules use custom claims (`role` and `division`) and enforce:
   static assets use stale-while-revalidate so previously downloaded learning material remains available.
 - Assignment answers and the attached file name autosave to the device as a draft, so work can be prepared offline
   and finished later. Drafts are cleared automatically on successful submission.
-- The portal shows an offline banner while `navigator.onLine` is false. Demo data already persists in local storage;
-  when Firebase is connected, queued writes/submissions should be replayed on reconnect.
+- The portal shows an offline banner while `navigator.onLine` is false. Server-backed data is cached locally and
+  queued writes are retried when the connection returns; if Supabase is unreachable the portal falls back to the bundled
+  demo dataset so lessons can continue.
 - The service worker is only registered in production builds, so Vite HMR is unaffected during development.
 
 ## Brand assets

@@ -19,11 +19,11 @@ export default function PortalLogin() {
     return <Navigate to={location.state?.from ?? '/portal'} replace />;
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
-    const result = login(email, password);
+    const result = await login(email, password);
     setSubmitting(false);
     if (!result.success) {
       setError(result.error ?? 'Unable to sign in.');
