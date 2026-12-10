@@ -48,6 +48,14 @@ to restore the original seed data.
 The project is ready to deploy without running it locally. `vercel.json` already configures the Vite build, the SPA
 rewrites needed for React Router, immutable asset caching and cache rules for the service worker and manifest.
 
+**Live deployment**
+
+- Production: https://kokschool.vercel.app (also https://kokschool-cbners.vercel.app)
+- GitHub: https://github.com/cbners-dev/kokschool
+- Vercel project: `cbners/kokschool` (account `cashbacksnow@gmail.com`)
+- Supabase: `https://fofephefmedoetmmfxuo.supabase.co` — public URL + anon key set as `VITE_SUPABASE_*` in Vercel
+  (Production, Preview and Development).
+
 **1. Push to GitHub**
 
 ```bash
@@ -76,8 +84,15 @@ git push -u origin main
 - Until the Supabase client is wired in, the portal keeps running on persisted demo data, so the deployed site is
   fully usable for review.
 
-Every push to `main` redeploys automatically; pull requests receive Vercel preview URLs. `public/robots.txt` and
-`public/sitemap.xml` are included for search engines — update the domain in both before launch.
+**Automatic deploys**
+
+- Connect GitHub to the Vercel account once (Vercel → Account Settings → Login Connections → Connect GitHub), then run
+  `vercel git connect --scope cbners` inside this folder.
+- After that, every push to `main` redeploys automatically and pull requests receive Vercel preview URLs.
+- Until the GitHub connection is made, redeploy manually with `vercel deploy --prod --scope cbners`.
+
+`public/robots.txt` and `public/sitemap.xml` are included for search engines — update the domain in both before
+launch, and add the custom domain under Vercel → Project → Settings → Domains.
 
 ---
 
