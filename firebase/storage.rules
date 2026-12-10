@@ -1,0 +1,54 @@
+rules_version = '2';
+
+// King of Kings International City Schools — Storage security rules
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Brand and public website media are readable by everyone.
+    match /brand/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.role in ['SUPER_ADMIN', 'ADMIN'];
+    }
+
+    match /gallery/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.role in ['SUPER_ADMIN', 'ADMIN'];
+    }
+
+    // Admission documents are private to the applicant and admissions staff.
+    match /admissions/{applicationId}/{allPaths=**} {
+      allow read: if request.auth != null
+        && (request.auth.token.role in ['SUPER_ADMIN', 'ADMIN', 'REGISTRAR']
+          || request.auth.uid == applicationId);
+      allow write: if request.auth != null
+        && (request.auth.token.role in ['SUPER_ADMIN', 'ADMIN', 'REGISTRAR']
+          || request.auth.uid == applicationId);
+    }
+
+    // Pupil documents (reports, letters) are staff-only.
+    match /students/{studentId}/{allPaths=**} {
+      allow read: if request.auth != null
+        && (request.auth.token.role in ['SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'TEACHER', 'ACCOUNTANT']
+          || studentId in request.auth.token.studentIds);
+      allow write: if request.auth != null
+        && request.auth.token.role in ['SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'TEACHER'];
+    }
+
+    // Assignment, project and reading-challenge uploads. A student may write
+    // only inside their own folder; staff can review across their division.
+    match /assignments/{studentId}/{allPaths=**} {
+      allow read: if request.auth != null
+        && (request.auth.token.role in ['SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'TEACHER']
+          || studentId in request.auth.token.studentIds);
+      allow write: if request.auth != null
+        && (request.auth.token.role in ['SUPER_ADMIN', 'ADMIN', 'TEACHER']
+          || studentId in request.auth.token.studentIds);
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

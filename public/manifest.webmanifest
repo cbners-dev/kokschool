@@ -1,0 +1,20 @@
+{
+  "name": "King of Kings International City Schools",
+  "short_name": "King of Kings",
+  "description": "The official website and digital school platform for King of Kings Nursery & Primary School and King of Kings International High School.",
+  "id": "/portal",
+  "start_url": "/portal",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFFBEA",
+  "theme_color": "#EE0101",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "/brand/kok-logo-64.png", "sizes": "64x64", "type": "image/png" },
+    { "src": "/brand/kok-logo-128.png", "sizes": "128x128", "type": "image/png" },
+    { "src": "/brand/kok-logo-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "/brand/kok-logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/kok-logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

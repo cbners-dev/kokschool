@@ -1,0 +1,608 @@
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Award,
+  Bell,
+  BookOpen,
+  BookOpenCheck,
+  Bot,
+  CalendarCheck2,
+  CalendarDays,
+  Church,
+  ClipboardList,
+  FileBarChart2,
+  LayoutDashboard,
+  LibraryBig,
+  ListChecks,
+  LogOut,
+  Megaphone,
+  Menu,
+  MessageSquare,
+  Settings,
+  Swords,
+  Timer,
+  TrendingUp,
+  UserCog,
+  Users,
+  Wallet,
+  X,
+  ExternalLink,
+  ChevronDown,
+  WifiOff,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { Logo } from '@/components/brand/Logo';
+import { cn } from '@/lib/cn';
+import { useAuthStore, ROLE_LABELS, DIVISION_LABELS, type Role } from '@/store/useAuthStore';
+import { useDataStore } from '@/store/useDataStore';
+
+interface NavItem {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+  end?: boolean;
+}
+
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const dashboard: NavItem = { label: 'Dashboard', to: '/portal', icon: LayoutDashboard, end: true };
+const admissions: NavItem = { label: 'Admissions', to: '/portal/admissions', icon: ClipboardList };
+const students: NavItem = { label: 'Students', to: '/portal/students', icon: Users };
+const fees: NavItem = { label: 'Fees & Payments', to: '/portal/fees', icon: Wallet };
+const library: NavItem = { label: 'Digital Library', to: '/portal/library', icon: LibraryBig };
+const results: NavItem = { label: 'Results', to: '/portal/results', icon: FileBarChart2 };
+const attendance: NavItem = { label: 'Attendance', to: '/portal/attendance', icon: CalendarCheck2 };
+const lms: NavItem = { label: 'Learning (LMS)', to: '/portal/lms', icon: BookOpenCheck };
+const timetable: NavItem = { label: 'Timetable', to: '/portal/timetable', icon: CalendarDays };
+const announcements: NavItem = { label: 'Announcements', to: '/portal/announcements', icon: Megaphone };
+const messages: NavItem = { label: 'Enquiries', to: '/portal/messages', icon: MessageSquare };
+const team: NavItem = { label: 'Team & Roles', to: '/portal/team', icon: UserCog };
+const profile: NavItem = { label: 'My Profile', to: '/portal/profile', icon: Settings };
+const assignments: NavItem = { label: 'Assignments', to: '/portal/assignments', icon: ListChecks };
+const quizzes: NavItem = { label: 'Weekly Quiz', to: '/portal/quiz', icon: Timer };
+const achievements: NavItem = { label: 'Points & Rewards', to: '/portal/achievements', icon: Award };
+const reading: NavItem = { label: 'Reading Club', to: '/portal/reading', icon: BookOpen };
+const tutor: NavItem = { label: 'AI Tutor', to: '/portal/tutor', icon: Bot };
+const competitions: NavItem = { label: 'Competitions', to: '/portal/competitions', icon: Swords };
+const kingdom: NavItem = { label: 'Kingdom Builders', to: '/portal/kingdom-builders', icon: Church };
+const progress: NavItem = { label: 'Progress Tracker', to: '/portal/progress', icon: TrendingUp };
+
+const MOBILE_SHORT_LABELS: Record<string, string> = {
+  Dashboard: 'Home',
+  'Fees & Payments': 'Fees',
+  'Points & Rewards': 'Rewards',
+  'Progress Tracker': 'Progress',
+  'Weekly Quiz': 'Quiz',
+  'Digital Library': 'Library',
+  Assignments: 'Tasks',
+  Announcements: 'News',
+  'Reading Club': 'Reading',
+  'Kingdom Builders': 'Kingdom',
+};
+
+const shortLabel = (label: string) => MOBILE_SHORT_LABELS[label] ?? label;
+
+/** Four primary destinations per role, shown in the mobile bottom tab bar. */
+function mobileTabsFor(role: Role): NavItem[] {
+  switch (role) {
+    case 'SUPER_ADMIN':
+    case 'ADMIN':
+      return [dashboard, admissions, students, fees];
+    case 'REGISTRAR':
+      return [dashboard, admissions, students, announcements];
+    case 'ACCOUNTANT':
+      return [dashboard, fees, students, announcements];
+    case 'LIBRARIAN':
+      return [dashboard, library, reading, announcements];
+    case 'TEACHER':
+      return [dashboard, assignments, quizzes, students];
+    case 'PARENT':
+    case 'STUDENT':
+      return [dashboard, assignments, quizzes, progress];
+    default:
+      return [dashboard, profile];
+  }
+}
+
+function navFor(role: Role): NavGroup[] {
+  switch (role) {
+    case 'SUPER_ADMIN':
+    case 'ADMIN':
+      return [
+        { label: 'Overview', items: [dashboard] },
+        { label: 'School Operations', items: [admissions, students, fees] },
+        { label: 'Academics', items: [assignments, quizzes, progress, lms, timetable, results, attendance, library] },
+        { label: 'Engagement', items: [achievements, reading, tutor, competitions, kingdom] },
+        { label: 'Communication', items: [announcements, messages] },
+        { label: 'Administration', items: [team, profile] },
+      ];
+    case 'REGISTRAR':
+      return [
+        { label: 'Overview', items: [dashboard] },
+        { label: 'Admissions', items: [admissions, students] },
+        { label: 'Academics', items: [progress, competitions, achievements] },
+        { label: 'Communication', items: [announcements, messages] },
+        { label: 'Account', items: [profile] },
+      ];
+    case 'ACCOUNTANT':
+      return [
+        { label: 'Overview', items: [dashboard] },
+        { label: 'Finance', items: [fees, students] },
+        { label: 'Communication', items: [announcements] },
+        { label: 'Account', items: [profile] },
+      ];
+    case 'LIBRARIAN':
+      return [
+        { label: 'Overview', items: [dashboard] },
+        { label: 'Library', items: [library, reading] },
+        { label: 'Communication', items: [announcements] },
+        { label: 'Account', items: [profile] },
+      ];
+    case 'TEACHER':
+      return [
+        { label: 'Overview', items: [dashboard] },
+        { label: 'Teaching', items: [assignments, quizzes, progress, lms, timetable, students, results, attendance] },
+        { label: 'Engagement', items: [achievements, reading, tutor, competitions, kingdom, library] },
+        { label: 'Communication', items: [announcements] },
+        { label: 'Account', items: [profile] },
+      ];
+    case 'PARENT':
+      return [
+        { label: 'Overview', items: [dashboard] },
+        { label: 'Daily Learning', items: [assignments, quizzes, reading, tutor] },
+        { label: 'Progress & Rewards', items: [progress, achievements, competitions, kingdom, results] },
+        { label: 'School Life', items: [timetable, attendance, fees, library] },
+        { label: 'Communication', items: [announcements] },
+        { label: 'Account', items: [profile] },
+      ];
+    case 'STUDENT':
+      return [
+        { label: 'Overview', items: [dashboard] },
+        { label: 'Daily Learning', items: [assignments, quizzes, reading, tutor] },
+        { label: 'Progress & Rewards', items: [progress, achievements, competitions, kingdom, results] },
+        { label: 'School Life', items: [timetable, attendance, fees, library] },
+        { label: 'Communication', items: [announcements] },
+        { label: 'Account', items: [profile] },
+      ];
+    default:
+      return [{ label: 'Overview', items: [dashboard, profile] }];
+  }
+}
+
+export function PortalLayout() {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuthStore();
+  const enquiries = useDataStore((s) => s.enquiries);
+  const announcements = useDataStore((s) => s.announcements);
+  const students = useDataStore((s) => s.students);
+  const unread = enquiries.filter((e) => !e.read).length;
+  const [online, setOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  );
+
+  useEffect(() => {
+    const goOnline = () => setOnline(true);
+    const goOffline = () => setOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [location.pathname]);
+
+  if (!user) return null;
+
+  const groups = navFor(user.role);
+  const isFamily = user.role === 'PARENT' || user.role === 'STUDENT';
+  const familyClasses = new Set(
+    students
+      .filter((student) => (user.linkedStudentIds ?? []).includes(student.id))
+      .map((student) => student.className),
+  );
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const recentNotices = announcements.filter((notice) => {
+    if (new Date(notice.date).getTime() < weekAgo) return false;
+    if (isFamily) {
+      const audience = user.role === 'PARENT' ? 'Parents' : 'Students';
+      if (notice.audience !== 'Everyone' && notice.audience !== audience) return false;
+      if (notice.className && !familyClasses.has(notice.className)) return false;
+    }
+    if (user.division !== 'ALL') {
+      return notice.division === 'ALL' || notice.division === user.division;
+    }
+    return true;
+  }).length;
+  const noticeCount = isFamily ? recentNotices : unread;
+
+  const handleLogout = () => {
+    logout();
+    navigate('/portal/login');
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col border-r border-white/5 bg-brand-ink text-white lg:flex">
+        <SidebarBody groups={groups} user={user} onLogout={handleLogout} unread={unread} />
+      </aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div className="absolute inset-0 bg-brand-ink/60 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-[280px] flex-col bg-brand-ink text-white shadow-2xl">
+            <div className="absolute right-3 top-3 z-10">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-white/70 hover:bg-white/10"
+                aria-label="Close menu"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <SidebarBody groups={groups} user={user} onLogout={handleLogout} unread={unread} />
+          </aside>
+        </div>
+      )}
+
+      <div className="lg:pl-[264px]">
+        <Topbar onMenu={() => setMobileOpen(true)} noticeCount={noticeCount} />
+        <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-8 lg:pt-8">
+          {!online && (
+            <div
+              className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] text-amber-800"
+              role="status"
+              aria-live="polite"
+            >
+              <WifiOff className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <p className="font-bold">You are offline</p>
+                <p className="mt-0.5 leading-5 text-amber-700">
+                  Previously viewed learning material and saved assignment drafts are still available. New
+                  submissions, messages and payments will sync when the connection returns.
+                </p>
+              </div>
+            </div>
+          )}
+          <Suspense
+            fallback={
+              <div className="flex min-h-[40vh] items-center justify-center" role="status" aria-live="polite">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-brand-red/20 border-t-brand-red motion-safe:animate-spin" />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </main>
+        <footer className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 pb-24 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8 lg:pb-8">
+          <p>© {new Date().getFullYear()} King of Kings International City Schools — Digital School Platform</p>
+          <p>Division: {DIVISION_LABELS[user.division]}</p>
+        </footer>
+      </div>
+
+      <MobileTabBar
+        role={user.role}
+        noticeCount={noticeCount}
+        onMore={() => setMobileOpen(true)}
+        moreOpen={mobileOpen}
+      />
+    </div>
+  );
+}
+
+function MobileTabBar({
+  role,
+  noticeCount,
+  onMore,
+  moreOpen,
+}: {
+  role: Role;
+  noticeCount: number;
+  onMore: () => void;
+  moreOpen: boolean;
+}) {
+  const tabs = mobileTabsFor(role);
+
+  return (
+    <nav
+      aria-label="Primary mobile navigation"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-black/10 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_30px_-18px_rgba(0,0,0,0.35)] backdrop-blur lg:hidden"
+    >
+      <div className="mx-auto flex max-w-lg items-stretch px-1">
+        {tabs.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) =>
+              cn(
+                'relative flex min-h-[58px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-bold transition-colors',
+                isActive ? 'text-brand-red' : 'text-slate-500 hover:text-brand-ink',
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <span
+                  className={cn(
+                    'flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+                    isActive ? 'bg-brand-red/10' : 'bg-transparent',
+                  )}
+                >
+                  <item.icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.2 : 1.9} />
+                </span>
+                <span className="max-w-full truncate leading-none">{shortLabel(item.label)}</span>
+                {item.to === '/portal/announcements' && noticeCount > 0 && (
+                  <span className="absolute right-2 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-red px-1 text-[9px] font-extrabold text-white">
+                    {noticeCount}
+                  </span>
+                )}
+              </>
+            )}
+          </NavLink>
+        ))}
+
+        <button
+          type="button"
+          onClick={onMore}
+          aria-expanded={moreOpen}
+          aria-label="Open full menu"
+          className={cn(
+            'relative flex min-h-[58px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-bold transition-colors',
+            moreOpen ? 'text-brand-red' : 'text-slate-500 hover:text-brand-ink',
+          )}
+        >
+          <span
+            className={cn(
+              'flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+              moreOpen ? 'bg-brand-red/10' : 'bg-transparent',
+            )}
+          >
+            <Menu className="h-[19px] w-[19px]" strokeWidth={1.9} />
+          </span>
+          <span className="leading-none">More</span>
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+function SidebarBody({
+  groups,
+  user,
+  onLogout,
+  unread,
+}: {
+  groups: NavGroup[];
+  user: NonNullable<ReturnType<typeof useAuthStore.getState>['user']>;
+  onLogout: () => void;
+  unread: number;
+}) {
+  return (
+    <>
+      <div className="flex h-[72px] shrink-0 items-center border-b border-white/5 px-5">
+        <Logo showText inverse imgClassName="p-0.5" />
+      </div>
+
+      <div className="border-b border-white/5 px-5 py-4">
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/30">Signed in as</p>
+        <p className="mt-1 truncate text-sm font-bold text-white">{user.name}</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold">
+            {ROLE_LABELS[user.role]}
+          </span>
+          {user.division !== 'ALL' && (
+            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white/60">
+              {DIVISION_LABELS[user.division]}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5" aria-label="Portal navigation">
+        {groups.map((group) => (
+          <div key={group.label}>
+            <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white/25">
+              {group.label}
+            </p>
+            <div className="space-y-0.5">
+              {group.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors',
+                      isActive
+                        ? 'bg-brand-red text-white shadow-brand'
+                        : 'text-white/65 hover:bg-white/5 hover:text-white',
+                    )
+                  }
+                >
+                  <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
+                  <span className="flex-1">{item.label}</span>
+                  {item.to === '/portal/messages' && unread > 0 && (
+                    <span className="rounded-full bg-brand-gold px-1.5 py-0.5 text-[10px] font-extrabold text-brand-ink">
+                      {unread}
+                    </span>
+                  )}
+                </NavLink>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      <div className="shrink-0 space-y-1 border-t border-white/5 p-3">
+        <Link
+          to="/"
+          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold text-white/60 transition-colors hover:bg-white/5 hover:text-white"
+        >
+          <ExternalLink className="h-[18px] w-[18px]" strokeWidth={1.9} />
+          Visit public website
+        </Link>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold text-white/60 transition-colors hover:bg-brand-red/20 hover:text-white"
+        >
+          <LogOut className="h-[18px] w-[18px]" strokeWidth={1.9} />
+          Sign out
+        </button>
+      </div>
+    </>
+  );
+}
+
+const titleMap: Array<{ match: string; title: string; subtitle: string }> = [
+  { match: '/portal/admissions', title: 'Admissions', subtitle: 'Applications, assessments and offers' },
+  { match: '/portal/students', title: 'Students', subtitle: 'Student directory and records' },
+  { match: '/portal/fees', title: 'Fees & Payments', subtitle: 'Balances, arrears and receipts' },
+  { match: '/portal/library', title: 'Digital Library', subtitle: 'Books, e-resources and past questions' },
+  { match: '/portal/lms', title: 'Learning Management', subtitle: 'Notes, videos, assignments and assessments' },
+  { match: '/portal/timetable', title: 'Timetable', subtitle: 'Weekly class and teaching schedule' },
+  { match: '/portal/results', title: 'Results', subtitle: 'Continuous assessment and examinations' },
+  { match: '/portal/attendance', title: 'Attendance', subtitle: 'Daily attendance and punctuality' },
+  { match: '/portal/announcements', title: 'Announcements', subtitle: 'School notices and updates' },
+  { match: '/portal/messages', title: 'Enquiries', subtitle: 'Messages from the public website' },
+  { match: '/portal/team', title: 'Team & Roles', subtitle: 'Portal users and division access' },
+  { match: '/portal/profile', title: 'My Profile', subtitle: 'Your account details' },
+  { match: '/portal/assignments', title: 'Assignments', subtitle: 'Daily class work, submissions and feedback' },
+  { match: '/portal/quiz', title: 'Weekly Quiz', subtitle: 'Friday challenge, scores and rankings' },
+  { match: '/portal/achievements', title: 'Points & Rewards', subtitle: 'Points, badges and redeemable rewards' },
+  { match: '/portal/reading', title: 'Reading Club', subtitle: 'Weekend reading and comprehension challenges' },
+  { match: '/portal/tutor', title: 'AI Tutor', subtitle: 'Personal study coach with child-safety controls' },
+  { match: '/portal/competitions', title: 'Competitions', subtitle: 'Termly inter-class academic challenge' },
+  { match: '/portal/kingdom-builders', title: 'Kingdom Builders', subtitle: 'Devotionals, Bible knowledge and character' },
+  { match: '/portal/progress', title: 'Progress Tracker', subtitle: 'Performance charts, class position and report cards' },
+  { match: '/portal', title: 'Dashboard', subtitle: 'A live overview of your school' },
+];
+
+function Topbar({ onMenu, noticeCount }: { onMenu: () => void; noticeCount: number }) {
+  const { user, logout } = useAuthStore();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, []);
+
+  if (!user) return null;
+  const meta =
+    [...titleMap]
+      .sort((a, b) => b.match.length - a.match.length)
+      .find((m) => location.pathname === m.match || location.pathname.startsWith(`${m.match}/`)) ??
+    titleMap[titleMap.length - 1];
+
+  const initials = user.name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase();
+
+  return (
+    <header className="sticky top-0 z-30 border-b border-black/5 bg-white/90 backdrop-blur">
+      <div className="mx-auto flex h-[72px] w-full max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <button
+          type="button"
+          onClick={onMenu}
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 text-brand-ink lg:hidden"
+          aria-label="Open navigation"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-base font-bold text-brand-ink sm:text-lg">{meta.title}</h1>
+          <p className="hidden truncate text-[11px] text-slate-400 sm:block">{meta.subtitle}</p>
+        </div>
+
+        <Link
+          to="/portal/announcements"
+          className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 text-slate-500 hover:border-brand-red/30 hover:text-brand-red"
+          aria-label={`Announcements${noticeCount ? `, ${noticeCount} new` : ''}`}
+        >
+          <Bell className="h-[18px] w-[18px]" />
+          {noticeCount > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-red px-1 text-[9px] font-extrabold text-white">
+              {noticeCount}
+            </span>
+          )}
+        </Link>
+
+        <div className="relative" ref={ref}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="flex items-center gap-2 rounded-xl border border-black/10 py-1.5 pl-1.5 pr-2 transition-colors hover:border-brand-red/30"
+            aria-expanded={menuOpen}
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-ink text-[10px] font-extrabold text-brand-gold">
+              {initials}
+            </span>
+            <span className="hidden text-left sm:block">
+              <span className="block max-w-[130px] truncate text-[12px] font-bold text-brand-ink">{user.name}</span>
+              <span className="block text-[10px] font-medium text-slate-400">{ROLE_LABELS[user.role]}</span>
+            </span>
+            <ChevronDown className={cn('h-3.5 w-3.5 text-slate-400 transition-transform', menuOpen && 'rotate-180')} />
+          </button>
+
+          {menuOpen && (
+            <div className="absolute right-0 top-full mt-2 w-56 overflow-hidden rounded-xl border border-black/5 bg-white p-1.5 shadow-xl">
+              <div className="border-b border-black/5 px-3 py-2.5">
+                <p className="truncate text-xs font-bold text-brand-ink">{user.name}</p>
+                <p className="truncate text-[11px] text-slate-400">{user.email}</p>
+              </div>
+              <Link
+                to="/portal/profile"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+              >
+                <Settings className="h-4 w-4" /> My profile
+              </Link>
+              <Link
+                to="/portal/announcements"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+              >
+                <Megaphone className="h-4 w-4" /> Announcements
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  navigate('/portal/login');
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium text-brand-red hover:bg-brand-red/5"
+              >
+                <LogOut className="h-4 w-4" /> Sign out
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
+

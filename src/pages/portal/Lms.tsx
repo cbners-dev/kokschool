@@ -1,0 +1,297 @@
+import { useMemo, useState } from 'react';
+import {
+  BookOpen,
+  CalendarClock,
+  ClipboardList,
+  ExternalLink,
+  FileQuestion,
+  FileText,
+  GraduationCap,
+  PlayCircle,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { useAuthStore } from '@/store/useAuthStore';
+import {
+  canAccessDivision,
+  divisionName,
+  fullName,
+  useDataStore,
+  type DivisionKey,
+  type MaterialType,
+} from '@/store/useDataStore';
+import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
+import { cn } from '@/lib/cn';
+
+const TYPES: MaterialType[] = ['Note', 'Video', 'Assignment', 'Quiz', 'Practice Test'];
+
+const classesByDivision: Record<DivisionKey, string[]> = {
+  NURSERY_PRIMARY: ['Nursery 1', 'Nursery 2', 'Kindergarten', 'Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'],
+  HIGH_SCHOOL: ['JSS 1', 'JSS 2', 'JSS 3', 'SSS 1', 'SSS 2', 'SSS 3'],
+};
+
+const typeMeta: Record<MaterialType, { icon: typeof BookOpen; tone: string }> = {
+  Note: { icon: FileText, tone: 'bg-brand-gold/20 text-brand-gold-dark' },
+  Video: { icon: PlayCircle, tone: 'bg-brand-red/10 text-brand-red' },
+  Assignment: { icon: ClipboardList, tone: 'bg-sky-50 text-sky-600' },
+  Quiz: { icon: FileQuestion, tone: 'bg-violet-50 text-violet-600' },
+  'Practice Test': { icon: GraduationCap, tone: 'bg-emerald-50 text-emerald-600' },
+};
+
+const emptyMaterial = {
+  title: '',
+  description: '',
+  type: 'Note' as MaterialType,
+  subject: '',
+  className: 'Primary 1',
+  division: 'NURSERY_PRIMARY' as DivisionKey,
+  dueDate: '',
+  link: '',
+};
+
+export default function PortalLms() {
+  const user = useAuthStore((s) => s.user);
+  const { students, materials, addMaterial, removeMaterial } = useDataStore();
+  const [search, setSearch] = useState('');
+  const [type, setType] = useState<'All' | MaterialType>('All');
+  const [className, setClassName] = useState('ALL');
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState(emptyMaterial);
+
+  const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
+  const canManage = user?.role === 'TEACHER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+
+  const scopedStudents = useMemo(() => {
+    if (!user) return [];
+    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
+    return students.filter((s) => canAccessDivision(user.division, s.division));
+  }, [students, user, isFamily]);
+
+  const classes = useMemo(
+    () => [...new Set(scopedStudents.map((s) => s.className))].sort(),
+    [scopedStudents],
+  );
+
+  const scopedMaterials = useMemo(() => {
+    if (!user) return [];
+    if (isFamily) {
+      const classSet = new Set(scopedStudents.map((s) => s.className));
+      return materials.filter((m) => classSet.has(m.className));
+    }
+    return materials.filter((m) => canAccessDivision(user.division, m.division));
+  }, [materials, user, isFamily, scopedStudents]);
+
+  const visible = scopedMaterials
+    .filter((m) => (className === 'ALL' ? true : m.className === className))
+    .filter((m) => (type === 'All' ? true : m.type === type))
+    .filter((m) => {
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      return `${m.title} ${m.subject} ${m.className} ${m.author} ${m.description}`.toLowerCase().includes(q);
+    })
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.title.trim() || !form.subject.trim() || !form.description.trim()) return;
+    addMaterial({ ...form, author: user?.name ?? 'Academic Office' });
+    setShowAdd(false);
+    setForm(emptyMaterial);
+  };
+
+  if (!user) return null;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-brand-ink">Learning management</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {isFamily
+              ? `Notes, videos, assignments and practice tests for ${scopedStudents.map(fullName).join(', ') || 'your class'}.`
+              : 'Class materials, assignments and assessments published by your teaching staff.'}
+          </p>
+        </div>
+        {canManage && (
+          <button type="button" className="btn-primary !py-2.5 text-[13px]" onClick={() => setShowAdd(true)}>
+            <Plus className="h-4 w-4" /> Add material
+          </button>
+        )}
+      </div>
+
+      <Panel bodyClassName="p-0">
+        <div className="flex flex-col gap-3 border-b border-black/5 p-4">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search title, subject or class"
+                className={`${fieldClass} pl-10`}
+              />
+            </div>
+            <select value={className} onChange={(e) => setClassName(e.target.value)} className={`${fieldClass} sm:w-52`}>
+              <option value="ALL">All classes</option>
+              {classes.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+            {(['All', ...TYPES] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setType(t)}
+                className={cn(
+                  'shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors',
+                  type === t
+                    ? 'border-brand-red bg-brand-red text-white'
+                    : 'border-black/10 bg-white text-slate-500 hover:border-brand-red/40 hover:text-brand-red',
+                )}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
+          {visible.map((m) => {
+            const meta = typeMeta[m.type];
+            const Icon = meta.icon;
+            return (
+              <article key={m.id} className="flex flex-col rounded-xl border border-black/5 p-4 transition-shadow hover:shadow-md">
+                <div className="flex items-start justify-between gap-2">
+                  <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', meta.tone)}>
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Badge tone={m.type === 'Assignment' ? 'sky' : m.type === 'Quiz' ? 'slate' : 'gold'}>{m.type}</Badge>
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() => removeMaterial(m.id)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-300 hover:bg-brand-red/5 hover:text-brand-red"
+                        aria-label={`Remove ${m.title}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <h3 className="mt-3 text-sm font-bold leading-5 text-brand-ink">{m.title}</h3>
+                <p className="mt-1.5 line-clamp-3 text-[11px] leading-5 text-slate-500">{m.description}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{m.subject}</span>
+                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{m.className}</span>
+                  <span className="rounded-md bg-brand-cream px-2 py-0.5 text-[10px] font-semibold text-brand-gold-dark">
+                    {divisionName(m.division)}
+                  </span>
+                </div>
+                <div className="mt-auto flex items-center justify-between gap-2 border-t border-black/5 pt-3">
+                  <span className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                    {m.dueDate ? (
+                      <>
+                        <CalendarClock className="h-3 w-3" /> Due {new Date(m.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                      </>
+                    ) : (
+                      <>Posted {new Date(m.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</>
+                    )}
+                  </span>
+                  {m.link ? (
+                    <a
+                      href={m.link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-brand-ink px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-brand-slate"
+                    >
+                      Open <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ) : (
+                    <span className="text-[10px] font-semibold text-slate-400">{m.author}</span>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+          {visible.length === 0 && (
+            <div className="col-span-full">
+              <EmptyState
+                icon="BookOpen"
+                title="Nothing published yet"
+                description="Learning materials assigned to your class will appear here."
+              />
+            </div>
+          )}
+        </div>
+      </Panel>
+
+      <div className="rounded-2xl border border-brand-gold/40 bg-brand-cream p-5">
+        <h2 className="text-sm font-bold text-brand-ink">How the LMS works</h2>
+        <p className="mt-1.5 text-[13px] leading-6 text-slate-600">
+          Teachers publish notes, videos, assignments, quizzes and practice tests to a class. Students and parents see
+          only the materials for their class. Submissions and grading connect to the same student record used by results
+          and attendance, so progress is visible in one place.
+        </p>
+      </div>
+
+      <Modal open={showAdd} onClose={() => setShowAdd(false)} title="Add learning material" description="Publish a resource to a class." wide>
+        <form onSubmit={submit} className="space-y-4">
+          <Field label="Title" required>
+            <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={fieldClass} />
+          </Field>
+          <Field label="Description" required>
+            <textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={fieldClass} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Type" required>
+              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as MaterialType })} className={fieldClass}>
+                {TYPES.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Subject" required>
+              <input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className={fieldClass} />
+            </Field>
+            <Field label="Division" required>
+              <select
+                value={form.division}
+                onChange={(e) => {
+                  const d = e.target.value as DivisionKey;
+                  setForm({ ...form, division: d, className: classesByDivision[d][0] });
+                }}
+                className={fieldClass}
+              >
+                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
+                <option value="HIGH_SCHOOL">International High School</option>
+              </select>
+            </Field>
+            <Field label="Class" required>
+              <select value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} className={fieldClass}>
+                {classesByDivision[form.division].map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Due date">
+              <input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} className={fieldClass} />
+            </Field>
+            <Field label="Resource link" hint="Optional link to a video, document or quiz.">
+              <input value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} className={fieldClass} />
+            </Field>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-black/5 pt-4">
+            <button type="button" onClick={() => setShowAdd(false)} className="btn-outline !py-2.5 text-[13px]">Cancel</button>
+            <button type="submit" className="btn-primary !py-2.5 text-[13px]">
+              <BookOpen className="h-4 w-4" /> Publish material
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

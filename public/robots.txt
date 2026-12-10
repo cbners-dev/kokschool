@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+
+# Demo/private areas should not be indexed until launch content is final.
+Disallow: /portal
+
+Sitemap: https://kingofkings.sch.ng/sitemap.xml

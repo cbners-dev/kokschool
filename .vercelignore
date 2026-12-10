@@ -1,0 +1,9 @@
+# Never upload local secrets or build output to Vercel.
+.env
+.env.local
+.env.*.local
+node_modules
+dist
+firebase
+*.log
+tsconfig.*.tsbuildinfo

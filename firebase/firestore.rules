@@ -1,0 +1,299 @@
+rules_version = '2';
+
+// King of Kings International City Schools — Firestore security rules
+//
+// Staff accounts carry two custom claims set by a Cloud Function:
+//   role:     SUPER_ADMIN | ADMIN | REGISTRAR | TEACHER | ACCOUNTANT | LIBRARIAN | ...
+//   division: NURSERY_PRIMARY | HIGH_SCHOOL | ALL
+// Family accounts also carry: studentIds: string[]  (linked children)
+//
+// Parents/students can only read their own or linked records. Staff are
+// restricted to their division unless division == 'ALL'.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function division() {
+      return request.auth.token.division;
+    }
+
+    function isAdmin() {
+      return signedIn() && role() in ['SUPER_ADMIN', 'ADMIN'];
+    }
+
+    function isRegistrar() {
+      return signedIn() && role() in ['SUPER_ADMIN', 'ADMIN', 'REGISTRAR'];
+    }
+
+    function isAccountant() {
+      return signedIn() && role() in ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'];
+    }
+
+    function isLibrarian() {
+      return signedIn() && role() in ['SUPER_ADMIN', 'ADMIN', 'LIBRARIAN'];
+    }
+
+    function isTeacher() {
+      return signedIn() && role() in ['SUPER_ADMIN', 'ADMIN', 'TEACHER'];
+    }
+
+    function isFamily() {
+      return signedIn() && role() in ['PARENT', 'STUDENT'];
+    }
+
+    function inDivision(d) {
+      return isAdmin() || division() == 'ALL' || division() == d;
+    }
+
+    function linkedToStudent(studentId) {
+      return isFamily() && studentId in request.auth.token.studentIds;
+    }
+
+    // ---------------------------------------------------------------- users
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    match /settings/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // ----------------------------------------------------------- admissions
+    match /admissionApplications/{applicationId} {
+      // Public website application form.
+      allow create: if true;
+
+      allow read, update: if isRegistrar()
+        && inDivision(resource.data.division);
+
+      allow delete: if isAdmin();
+    }
+
+    match /enquiries/{enquiryId} {
+      // Public contact form.
+      allow create: if true;
+      allow read, update: if isRegistrar();
+      allow delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------------- students
+    match /students/{studentId} {
+      allow read: if signedIn() && (
+        (isAdmin()
+          || role() == 'REGISTRAR'
+          || role() == 'TEACHER'
+          || role() == 'ACCOUNTANT'
+          || role() == 'LIBRARIAN')
+          && inDivision(resource.data.division)
+        || linkedToStudent(studentId)
+      );
+
+      allow create, update: if isRegistrar();
+      allow delete: if isAdmin();
+    }
+
+    // --------------------------------------------------------------- fees
+    match /feeRecords/{recordId} {
+      allow read: if signedIn() && (
+        isAccountant() && inDivision(resource.data.division)
+        || linkedToStudent(resource.data.studentId)
+      );
+      allow create, update: if isAccountant();
+      allow delete: if isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow read: if signedIn() && (
+        isAccountant() && inDivision(resource.data.division)
+        || linkedToStudent(resource.data.studentId)
+      );
+      // Client-side recording is allowed for staff; parent payments should be
+      // verified by a Cloud Function before a payment document is written.
+      allow create: if isAccountant();
+      allow update, delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------------ academics
+    match /results/{resultId} {
+      allow read: if signedIn() && (
+        (isAdmin() || role() == 'REGISTRAR' || role() == 'TEACHER')
+          && inDivision(resource.data.division)
+        || linkedToStudent(resource.data.studentId)
+      );
+      allow create, update: if isTeacher() && inDivision(resource.data.division);
+      allow delete: if isAdmin();
+    }
+
+    match /attendance/{recordId} {
+      allow read: if signedIn() && (
+        (isAdmin() || role() == 'TEACHER') && inDivision(resource.data.division)
+        || linkedToStudent(resource.data.studentId)
+      );
+      allow create, update: if isTeacher() && inDivision(resource.data.division);
+      allow delete: if isAdmin();
+    }
+
+    match /classes/{classId} {
+      allow read: if signedIn();
+      allow write: if isRegistrar();
+    }
+
+    // -------------------------------------------------------- announcements
+    match /announcements/{announcementId} {
+      allow read: if signedIn() && (
+        resource.data.division == 'ALL'
+        || inDivision(resource.data.division)
+      );
+      allow create, update: if signedIn() && role() in ['SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'TEACHER'];
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------- library
+    match /libraryResources/{resourceId} {
+      allow read: if signedIn() && inDivision(resource.data.division);
+      allow write: if isLibrarian();
+    }
+
+    match /libraryLoans/{loanId} {
+      allow read: if signedIn() && (
+        isLibrarian() || linkedToStudent(resource.data.studentId)
+      );
+      allow create: if signedIn();
+      allow update: if isLibrarian();
+    }
+
+    // ------------------------------------------------------- engagement
+    // Class assignments and quizzes are readable by signed-in members of the
+    // school. Only teachers and administrators may publish or remove them.
+    match /assignments/{assignmentId} {
+      allow read: if signedIn();
+      allow create, update: if isTeacher() && inDivision(request.resource.data.division);
+      allow delete: if isAdmin();
+    }
+
+    match /assignmentSubmissions/{submissionId} {
+      allow read: if signedIn() && (
+        isTeacher() || linkedToStudent(resource.data.studentId)
+      );
+      allow create: if signedIn() && linkedToStudent(request.resource.data.studentId);
+      allow update: if isTeacher();
+      allow delete: if isAdmin();
+    }
+
+    match /quizzes/{quizId} {
+      allow read: if signedIn();
+      allow create, update: if isTeacher() && inDivision(request.resource.data.division);
+      allow delete: if isAdmin();
+    }
+
+    match /quizAttempts/{attemptId} {
+      allow read: if signedIn() && (
+        isTeacher() || linkedToStudent(resource.data.studentId)
+      );
+      // One attempt per student is enforced by a Cloud Function transaction.
+      allow create: if signedIn() && linkedToStudent(request.resource.data.studentId);
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /readingResources/{resourceId} {
+      allow read: if signedIn();
+      allow write: if isLibrarian() || isTeacher();
+    }
+
+    match /readingSubmissions/{submissionId} {
+      allow read: if signedIn() && (
+        isTeacher() || isLibrarian() || linkedToStudent(resource.data.studentId)
+      );
+      allow create: if signedIn() && linkedToStudent(request.resource.data.studentId);
+      allow update: if isTeacher() || isLibrarian();
+      allow delete: if isAdmin();
+    }
+
+    match /pointsLedger/{entryId} {
+      allow read: if signedIn() && (
+        isTeacher() || linkedToStudent(resource.data.studentId)
+      );
+      allow create: if isTeacher();
+      allow update, delete: if isAdmin();
+    }
+
+    match /studentBadges/{badgeId} {
+      allow read: if signedIn();
+      allow create: if isTeacher();
+      allow update, delete: if isAdmin();
+    }
+
+    match /rewards/{rewardId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /rewardRedemptions/{redemptionId} {
+      allow read: if signedIn() && (
+        isTeacher() || linkedToStudent(resource.data.studentId)
+      );
+      // Point balances should be verified by a Cloud Function before writing.
+      allow create: if signedIn() && linkedToStudent(request.resource.data.studentId);
+      allow update: if isTeacher();
+      allow delete: if isAdmin();
+    }
+
+    match /competitions/{competitionId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin() || role() == 'REGISTRAR';
+      allow delete: if isAdmin();
+    }
+
+    match /competitionScores/{scoreId} {
+      allow read: if signedIn();
+      allow write: if isTeacher() || role() == 'REGISTRAR';
+    }
+
+    match /devotionals/{devotionalId} {
+      allow read: if signedIn();
+      allow write: if isTeacher();
+    }
+
+    match /characterChallenges/{challengeId} {
+      allow read: if signedIn();
+      allow write: if isTeacher();
+    }
+
+    match /characterEntries/{entryId} {
+      allow read: if signedIn() && (
+        isTeacher() || linkedToStudent(resource.data.studentId)
+      );
+      allow create: if signedIn() && linkedToStudent(request.resource.data.studentId);
+      allow update: if isTeacher();
+      allow delete: if isAdmin();
+    }
+
+    match /characterNominations/{nominationId} {
+      allow read: if signedIn();
+      allow create: if isTeacher();
+      allow update: if isAdmin() || isTeacher();
+      allow delete: if isAdmin();
+    }
+
+    match /engagementSettings/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // ------------------------------------------------------------- default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
