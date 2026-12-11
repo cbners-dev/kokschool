@@ -178,8 +178,9 @@ launch, and add the custom domain under Vercel → Project → Settings → Doma
 - **Personal student dashboard** — timetable, pending assignments, quiz schedule, scores, attendance, points, badges,
   class rank and announcements in one view
 - **Reading club & digital library** — weekend/holiday reading, comprehension challenges and participation tracking
-- **AI-powered personal tutor** — age-appropriate explanations, hints, practice questions, safety filters and a daily
-  question limit, with guidance rather than completed homework
+- **AI-powered personal tutor** — Gemini-backed, age-appropriate explanations, hints, practice questions, safety
+  filters and a server-enforced daily question limit, with guidance rather than completed homework; falls back to the
+  built-in offline lesson guides when the model is unavailable
 - **Inter-class academic challenge** — termly competition announcements, rules, dates, preparation materials, class
   scores, rankings and winners
 - **Kingdom Builders** — devotionals, Bible knowledge quizzes, character challenges and teacher nominations
@@ -206,7 +207,7 @@ rankings and the academic performance tracker.
 | Gamification | `/portal/achievements` | Configurable points for assignments, perfect quizzes, reading, challenges, streaks and completed weekly work; 10 badges; class leaderboard; redeemable rewards with staff fulfilment. |
 | Personal dashboard | `/portal` | Timetable for today, pending assignments, next quiz, latest scores, attendance, points, badges, class rank, announcements, fees, tutor and library shortcuts. |
 | Reading club & digital library | `/portal/reading` | Weekend/holiday picks, approved stories and books, comprehension challenges with scored answers and participation tracking for staff. |
-| AI personal tutor | `/portal/tutor` | Age-appropriate explanations, worked steps, hints and practice questions with child-safety filters and guidance instead of completed homework. |
+| AI personal tutor | `/portal/tutor` | Gemini-backed explanations, worked steps, hints and practice questions with child-safety filters, a server-enforced daily limit and guidance instead of completed homework. Falls back to the built-in offline guides if the model is unavailable. |
 | Inter-class challenge | `/portal/competitions` | Termly competition announcements, rules, dates, preparation materials, cumulative class scores, rankings and winners. |
 | Kingdom Builders | `/portal/kingdom-builders` | Devotionals, Bible knowledge quizzes by level, character challenges, reflections and teacher character nominations. |
 | Performance tracker | `/portal/progress` | Subject charts, term averages, class position, engagement summary and printable/downloadable report cards. |
@@ -278,7 +279,8 @@ This keeps the UI contract stable while giving the server a single, auditable ac
   rows. `npm run db:verify:content` checks the public CMS (anonymous read, admin publish, other roles denied);
   `npm run db:verify:fees` checks the fee-category path (registrar view-only, accountant writes);
   `npm run db:verify:demo` signs in every account shown on the login page (15/15). Current result:
-  **44/44 RLS checks, 7/7 content checks, 10/10 fee checks and 15/15 demo logins passed**. Insert triggers also reject
+  **47/47 RLS checks, 7/7 content checks, 10/10 fee checks and 15/15 demo logins passed**; `npm run verify:tutor`
+  confirms anonymous callers are rejected and the signed-in tutor path is live. Insert triggers also reject
   rows whose owner list does not match the student in the payload and stop users inserting their own profile or
   changing their role.
 - **Role separation audit**: `npm run audit:roles -- [baseUrl]` signs in as ten demo accounts and checks every portal
@@ -287,6 +289,29 @@ This keeps the UI contract stable while giving the server a single, auditable ac
   cannot open, or a route guard disagrees with the matrix — 42 checks against a local dev server or deployment.
 - **Browser smoke test**: `node scripts/smoke-portal.mjs [baseUrl]` drives headless Chrome through sign-in, the fee
   category screen, add/edit/delete persistence and mobile layouts (33 checks against the live deployment).
+
+## AI tutor
+
+`/portal/tutor` calls the `tutor` Edge Function (`supabase/functions/tutor/index.ts`). The function:
+
+- requires a signed-in portal user — the gateway verifies the JWT and the function calls `auth.getUser()` again;
+- keeps the Gemini key server-side (`GEMINI_API_KEY`), so it is never in the browser bundle;
+- enforces a daily quota in Postgres through `consume_tutor_question()`; `public.tutor_usage` is unreadable by the
+  `anon` and `authenticated` roles, so the limit cannot be reset from the client;
+- sends a level-aware child-safety system prompt (no homework answers, no personal data, unsafe topics redirected to
+  a trusted adult) and caps input/output size;
+- returns `503 not_configured` until the secret exists, and the page then keeps working on its built-in offline lesson
+  guides (10 topics) with a visible *Offline guides* badge.
+
+Enable the live model (secrets stay on the server):
+
+```powershell
+$env:SUPABASE_ACCESS_TOKEN="sbp_..."      # never commit this
+npx supabase secrets set GEMINI_API_KEY="..." GEMINI_MODEL="gemini-3.5-flash-lite" --project-ref <project-ref>
+npm run verify:tutor                       # should now report a Gemini reply
+```
+
+Redeploy after editing the function with `npx supabase functions deploy tutor --project-ref <project-ref> --yes`.
 
 ## Day / night mode
 

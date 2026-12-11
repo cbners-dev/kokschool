@@ -20,7 +20,8 @@
     "db:verify:fees": "node scripts/verify-fee-categories.mjs",
     "db:verify:demo": "node scripts/verify-demo-logins.mjs",
     "db:seed:fees": "node scripts/seed-fee-categories.mjs",
-    "audit:roles": "node scripts/audit-role-access.mjs"
+    "audit:roles": "node scripts/audit-role-access.mjs",
+    "verify:tutor": "node scripts/verify-tutor.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

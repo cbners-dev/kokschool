@@ -4,6 +4,7 @@ import {
   BookOpenCheck,
   Bot,
   Lightbulb,
+  Loader2,
   Lock,
   Send,
   ShieldCheck,
@@ -14,6 +15,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { canAccessDivision, fullName, useDataStore } from '@/store/useDataStore';
 import { Badge, Panel } from '@/components/portal/ui';
 import { levelForClass } from '@/lib/engagement';
+import { askTutor } from '@/lib/tutorApi';
 import { cn } from '@/lib/cn';
 
 interface ChatMessage {
@@ -292,6 +294,8 @@ export default function PortalTutor() {
   const [familyStudentId, setFamilyStudentId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [asked, setAsked] = useState(0);
+  const [pending, setPending] = useState(false);
+  const [online, setOnline] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -317,28 +321,50 @@ export default function PortalTutor() {
   const dailyLimit = 12;
   const remaining = Math.max(0, dailyLimit - asked);
 
-  const sendMessage = (text?: string) => {
-    const value = (text ?? draft).trim();
-    if (!value || remaining <= 0) return;
-    const now = new Date().toISOString();
-    const studentMessage: ChatMessage = {
-      id: `m-${Date.now()}`,
-      role: 'student',
-      text: value,
-      at: now,
-    };
-    const tutorMessage: ChatMessage = {
-      id: `m-${Date.now()}-t`,
-      role: 'tutor',
-      text: buildResponse(value, level),
-      at: now,
-    };
-    setMessages((current) => [...current, studentMessage, tutorMessage]);
-    setDraft('');
-    setAsked((value) => value + 1);
+  const scrollToBottom = () => {
     window.setTimeout(() => {
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
     }, 50);
+  };
+
+  const sendMessage = async (text?: string) => {
+    const value = (text ?? draft).trim().slice(0, 1000);
+    if (!value || remaining <= 0 || pending) return;
+
+    const stamp = Date.now();
+    setMessages((current) => [
+      ...current,
+      { id: `m-${stamp}`, role: 'student', text: value, at: new Date().toISOString() },
+    ]);
+    setDraft('');
+    setAsked((count) => count + 1);
+    setPending(true);
+    scrollToBottom();
+
+    // Deterministic guardrails first, then the live tutor. If the server is
+    // unavailable the built-in lesson guides answer instead, so the page keeps
+    // working offline and during deployment.
+    let reply = safetyCheck(value) ?? '';
+    if (!reply) {
+      const history = messages
+        .filter((message) => message.id !== 'welcome')
+        .slice(-6)
+        .map((message) => ({ role: message.role, text: message.text }));
+      const live = await askTutor(value, level, history);
+      if (live) {
+        reply = live.reply;
+        setOnline(true);
+      } else {
+        reply = buildResponse(value, level);
+      }
+    }
+
+    setMessages((current) => [
+      ...current,
+      { id: `m-${stamp}-t`, role: 'tutor', text: reply, at: new Date().toISOString() },
+    ]);
+    setPending(false);
+    scrollToBottom();
   };
 
   if (!user) return null;
@@ -380,7 +406,12 @@ export default function PortalTutor() {
               ? `${fullName(activeStudent)} · ${activeStudent.className} · ${level} level`
               : `Previewing the ${level} tutor experience`
           }
-          action={<Badge tone={remaining > 0 ? 'emerald' : 'rose'}>{remaining} of {dailyLimit} questions left today</Badge>}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={online ? 'emerald' : 'slate'}>{online ? 'Live AI' : 'Offline guides'}</Badge>
+              <Badge tone={remaining > 0 ? 'emerald' : 'rose'}>{remaining} of {dailyLimit} questions left today</Badge>
+            </div>
+          }
           bodyClassName="p-0"
         >
           <div ref={scrollRef} className="max-h-[460px] space-y-3 overflow-y-auto p-4">
@@ -409,6 +440,17 @@ export default function PortalTutor() {
                 </div>
               </div>
             ))}
+
+            {pending && (
+              <div className="flex gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-ink text-brand-gold">
+                  <Bot className="h-4 w-4" />
+                </span>
+                <div className="flex items-center gap-2 rounded-2xl bg-slate-50 px-4 py-3 text-[12px] text-slate-400">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Thinking…
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="border-t border-black/5 p-4">
@@ -418,7 +460,7 @@ export default function PortalTutor() {
                   key={prompt}
                   type="button"
                   onClick={() => sendMessage(prompt)}
-                  disabled={remaining <= 0}
+                  disabled={remaining <= 0 || pending}
                   className="rounded-full border border-black/10 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-500 hover:border-brand-red/40 hover:text-brand-red disabled:opacity-50"
                 >
                   {prompt}
@@ -435,14 +477,14 @@ export default function PortalTutor() {
                     sendMessage();
                   }
                 }}
-                disabled={remaining <= 0}
+                disabled={remaining <= 0 || pending}
                 placeholder={remaining > 0 ? 'Ask about a topic, or paste a question you are stuck on…' : 'Daily question limit reached. Continue tomorrow.'}
                 className="flex-1 rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-sm text-brand-ink outline-none placeholder:text-slate-300 focus:border-brand-red focus:ring-2 focus:ring-brand-red/15 disabled:bg-slate-50"
               />
               <button
                 type="button"
                 onClick={() => sendMessage()}
-                disabled={!draft.trim() || remaining <= 0}
+                disabled={!draft.trim() || remaining <= 0 || pending}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-red text-white hover:bg-brand-red-dark disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Send message"
               >
@@ -495,7 +537,7 @@ export default function PortalTutor() {
                   key={topic}
                   type="button"
                   onClick={() => sendMessage(`Explain ${topic} to me.`)}
-                  disabled={remaining <= 0}
+                  disabled={remaining <= 0 || pending}
                   className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600 hover:bg-brand-gold/20 hover:text-brand-gold-dark disabled:opacity-50"
                 >
                   {topic}

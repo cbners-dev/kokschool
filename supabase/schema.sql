@@ -628,7 +628,66 @@ create policy fee_categories_delete on public.documents
   );
 
 -- ---------------------------------------------------------------------------
--- 11. Verification queries (unchanged)
+-- 11. AI tutor usage limits
+-- ---------------------------------------------------------------------------
+-- Server-side daily quota. The browser can never read or write this table; the
+-- Edge Function calls `consume_tutor_question` with the signed-in user's JWT.
+create table if not exists public.tutor_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null default current_date,
+  used integer not null default 0,
+  primary key (user_id, day)
+);
+
+alter table public.tutor_usage enable row level security;
+revoke all on public.tutor_usage from public, anon, authenticated;
+
+-- Atomically consumes one tutor question for the caller and returns how many
+-- are left today. Returns 0 when the limit is reached and -1 when there is no
+-- authenticated caller.
+create or replace function public.consume_tutor_question(max_per_day integer default 12)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  caller uuid := auth.uid();
+  used_today integer;
+begin
+  if caller is null then
+    return -1;
+  end if;
+  if max_per_day is null or max_per_day < 1 then
+    max_per_day := 12;
+  end if;
+
+  insert into public.tutor_usage (user_id, day, used)
+  values (caller, current_date, 0)
+  on conflict (user_id, day) do nothing;
+
+  select used into used_today
+  from public.tutor_usage
+  where user_id = caller and day = current_date
+  for update;
+
+  if used_today >= max_per_day then
+    return 0;
+  end if;
+
+  update public.tutor_usage
+  set used = used + 1
+  where user_id = caller and day = current_date;
+
+  return max_per_day - used_today - 1;
+end;
+$$;
+
+revoke all on function public.consume_tutor_question(integer) from public, anon;
+grant execute on function public.consume_tutor_question(integer) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 12. Verification queries (unchanged)
 -- ---------------------------------------------------------------------------
 -- select collection, count(*) from public.documents group by collection order by 1;
 -- select * from public.profiles order by role;

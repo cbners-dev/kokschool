@@ -94,6 +94,12 @@ try {
     );
     check('anonymous can submit an admission application', !appError, appError?.message ?? 'inserted');
     if (!appError) created.push(['applications', recordId]);
+
+    const { error: usageRead } = await anon.from('tutor_usage').select('user_id').limit(1);
+    check('anonymous cannot read tutor usage', Boolean(usageRead), usageRead?.message ?? 'no error');
+
+    const { error: usageRpc } = await anon.rpc('consume_tutor_question', { max_per_day: 12 });
+    check('anonymous cannot call the tutor limit function', Boolean(usageRpc), usageRpc?.message ?? 'no error');
   }
 
   /* --------------------------------- parent -------------------------------- */
@@ -353,8 +359,9 @@ try {
     };
 
     const teacher = await signIn('teacher@kingofkings.sch.ng');
-    check('teacher cannot read fee payments', (await countDocs(teacher, 'payments')) === 0);
-    check('teacher cannot read the fee schedule', (await countDocs(teacher, 'feeCategories')) === 0);
+    check('teacher cannot read fee payments', (await countDocs(teacher, 'payments')) === 0);    check('teacher cannot read the fee schedule', (await countDocs(teacher, 'feeCategories')) === 0);
+    const { error: usageLeak } = await teacher.from('tutor_usage').select('user_id').limit(1);
+    check('signed-in users cannot read tutor usage', Boolean(usageLeak), usageLeak?.message ?? 'no error');
     check('teacher cannot read admission applications', (await countDocs(teacher, 'applications')) === 0);
     check('teacher can read class results', (await countDocs(teacher, 'results')) > 0);
     check('teacher can read attendance', (await countDocs(teacher, 'attendance')) > 0);
