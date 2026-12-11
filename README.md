@@ -32,9 +32,17 @@ real Supabase Auth users; their profiles, roles, divisions and linked children l
 | Role | Email | Division scope |
 | --- | --- | --- |
 | School Administrator | `admin@kingofkings.sch.ng` | Both divisions |
+| Primary Administrator | `primaryadmin@kingofkings.sch.ng` | Nursery & Primary |
+| Secondary Administrator | `secondaryadmin@kingofkings.sch.ng` | High School |
 | Registrar | `registrar@kingofkings.sch.ng` | Both divisions |
 | Accountant | `accountant@kingofkings.sch.ng` | Both divisions |
-| Teacher | `teacher@kingofkings.sch.ng` | High School |
+| Primary Accountant | `primaryaccountant@kingofkings.sch.ng` | Nursery & Primary |
+| Secondary Accountant | `secondaryaccountant@kingofkings.sch.ng` | High School |
+| Teacher (Science) | `teacher@kingofkings.sch.ng` | High School |
+| Primary Teacher 1 | `primaryteacher1@kingofkings.sch.ng` | Nursery & Primary |
+| Primary Teacher 2 | `primaryteacher2@kingofkings.sch.ng` | Nursery & Primary |
+| Secondary Teacher 1 | `secondaryteacher1@kingofkings.sch.ng` | High School |
+| Secondary Teacher 2 | `secondaryteacher2@kingofkings.sch.ng` | High School |
 | Librarian | `librarian@kingofkings.sch.ng` | Both divisions |
 | Parent | `parent@kingofkings.sch.ng` | Linked children |
 | Student | `student@kingofkings.sch.ng` | Own record |
@@ -263,12 +271,15 @@ This keeps the UI contract stable while giving the server a single, auditable ac
   - Portal users can read their own record; parents/students can read linked children and division-appropriate content.
   - Students write only their own submissions, quiz/reading attempts, reflections and redemptions; parents may change
     only library availability or reward stock, never prices or ownership metadata.
-  - `profiles` are readable by the owner (staff may read all) and users can only update their own name/title/phone.
+  - `profiles` are readable by the owner (staff may read all) and users can only update their own name/title/phone
+    (plus their own `avatar_url`).
 - **Verification**: `npm run db:verify` runs the live RLS suite using only the public anon key, then removes its test
   rows. `npm run db:verify:content` checks the public CMS (anonymous read, admin publish, other roles denied);
-  `npm run db:verify:fees` checks the fee-category path (registrar view-only, accountant writes). Current result:
-  **27/27 RLS checks, 7/7 content checks and 10/10 fee checks passed**. Insert triggers also reject rows whose owner
-  list does not match the student in the payload and stop users inserting their own profile or changing their role.
+  `npm run db:verify:fees` checks the fee-category path (registrar view-only, accountant writes);
+  `npm run db:verify:demo` signs in every account shown on the login page (15/15). Current result:
+  **27/27 RLS checks, 7/7 content checks, 10/10 fee checks and 15/15 demo logins passed**. Insert triggers also reject
+  rows whose owner list does not match the student in the payload and stop users inserting their own profile or
+  changing their role.
 - **Browser smoke test**: `node scripts/smoke-portal.mjs [baseUrl]` drives headless Chrome through sign-in, the fee
   category screen, add/edit/delete persistence and mobile layouts (33 checks against the live deployment).
 
