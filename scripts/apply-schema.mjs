@@ -30,6 +30,16 @@ if (!token || !ref) {
   process.exit(1);
 }
 
+ // Ensure avatar_url column exists on profiles (may be missing from older DBs)
+await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, {
+  method: 'POST',
+  headers: {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ query: 'alter table public.profiles add column if not exists avatar_url text;' }),
+});
+
 const here = dirname(fileURLToPath(import.meta.url));
 const sql = await readFile(join(here, '..', 'supabase', 'schema.sql'), 'utf8');
 

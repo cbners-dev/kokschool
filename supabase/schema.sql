@@ -256,7 +256,7 @@ create policy profiles_update on public.profiles
 -- Users may only change their own display fields. Role, division and linked
 -- children remain under administrator control (via service role / SQL).
 revoke update on public.profiles from authenticated;
-grant update (name, title, phone) on public.profiles to authenticated;
+grant update (name, title, phone, avatar_url) on public.profiles to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 5. RLS policies for documents
