@@ -21,6 +21,7 @@ import {
   MessageSquare,
   Settings,
   Swords,
+  Tags,
   Timer,
   TrendingUp,
   UserCog,
@@ -56,6 +57,7 @@ const dashboard: NavItem = { label: 'Dashboard', to: '/portal', icon: LayoutDash
 const admissions: NavItem = { label: 'Admissions', to: '/portal/admissions', icon: ClipboardList };
 const students: NavItem = { label: 'Students', to: '/portal/students', icon: Users };
 const fees: NavItem = { label: 'Fees & Payments', to: '/portal/fees', icon: Wallet };
+const feeCategories: NavItem = { label: 'Fee Categories', to: '/portal/fee-categories', icon: Tags };
 const library: NavItem = { label: 'Digital Library', to: '/portal/library', icon: LibraryBig };
 const results: NavItem = { label: 'Results', to: '/portal/results', icon: FileBarChart2 };
 const attendance: NavItem = { label: 'Attendance', to: '/portal/attendance', icon: CalendarCheck2 };
@@ -122,7 +124,7 @@ function navFor(role: Role): NavGroup[] {
     case 'ADMIN_SECONDARY':
       return [
         { label: 'Overview', items: [dashboard] },
-        { label: 'School Operations', items: [admissions, students, fees] },
+        { label: 'School Operations', items: [admissions, students, fees, feeCategories] },
         { label: 'Academics', items: [assignments, quizzes, progress, lms, timetable, results, attendance, library] },
         { label: 'Engagement', items: [achievements, reading, tutor, competitions, kingdom] },
         { label: 'Communication', items: [announcements, messages] },
@@ -132,6 +134,7 @@ function navFor(role: Role): NavGroup[] {
       return [
         { label: 'Overview', items: [dashboard] },
         { label: 'Admissions', items: [admissions, students] },
+        { label: 'Finance', items: [feeCategories] },
         { label: 'Academics', items: [progress, competitions, achievements] },
         { label: 'Communication', items: [announcements, messages] },
         { label: 'Account', items: [profile] },
@@ -139,7 +142,7 @@ function navFor(role: Role): NavGroup[] {
     case 'ACCOUNTANT':
       return [
         { label: 'Overview', items: [dashboard] },
-        { label: 'Finance', items: [fees, students] },
+        { label: 'Finance', items: [fees, feeCategories, students] },
         { label: 'Communication', items: [announcements] },
         { label: 'Account', items: [profile] },
       ];
@@ -486,6 +489,7 @@ const titleMap: Array<{ match: string; title: string; subtitle: string }> = [
   { match: '/portal/admissions', title: 'Admissions', subtitle: 'Applications, assessments and offers' },
   { match: '/portal/students', title: 'Students', subtitle: 'Student directory and records' },
   { match: '/portal/fees', title: 'Fees & Payments', subtitle: 'Balances, arrears and receipts' },
+  { match: '/portal/fee-categories', title: 'Fee Categories', subtitle: 'Published fee schedule by division' },
   { match: '/portal/library', title: 'Digital Library', subtitle: 'Books, e-resources and past questions' },
   { match: '/portal/lms', title: 'Learning Management', subtitle: 'Notes, videos, assignments and assessments' },
   { match: '/portal/timetable', title: 'Timetable', subtitle: 'Weekly class and teaching schedule' },

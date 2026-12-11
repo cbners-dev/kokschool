@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CreditCard, Download, FileText, Printer, Receipt, Search, Wallet } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CreditCard, Download, FileText, Printer, Receipt, Search, Tags, Wallet } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   canAccessDivision,
@@ -28,6 +29,7 @@ export default function PortalFees() {
   const [term, setTerm] = useState('First Term');
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const canRecord = canManage(user?.role, 'fees');
+  const canEditCategories = canManage(user?.role, 'fee-categories');
 
 
 
@@ -232,9 +234,16 @@ export default function PortalFees() {
               : 'Track billed fees, payments and arrears across your division.'}
           </p>
         </div>
-        <button type="button" onClick={exportCsv} className="btn-outline !py-2.5 text-[12px]">
-          <Download className="h-4 w-4" /> Export CSV
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canEditCategories && (
+            <Link to="/portal/fee-categories" className="btn-outline !py-2.5 text-[12px]">
+              <Tags className="h-4 w-4" /> Fee categories
+            </Link>
+          )}
+          <button type="button" onClick={exportCsv} className="btn-outline !py-2.5 text-[12px]">
+            <Download className="h-4 w-4" /> Export CSV
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

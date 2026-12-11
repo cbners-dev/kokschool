@@ -164,6 +164,7 @@ export function canManage(role: Role | undefined, area: Feature): boolean {
     case 'messages':
       return role === 'REGISTRAR';
     case 'fees':
+    case 'fee-categories':
       return role === 'ACCOUNTANT';
     case 'students':
       return role === 'REGISTRAR';

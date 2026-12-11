@@ -36,6 +36,8 @@ import {
   Users,
   X,
   Youtube,
+  Search,
+  Tags,
 } from 'lucide-react';
 
 const icons: Record<string, LucideIcon> = {
@@ -75,6 +77,8 @@ const icons: Record<string, LucideIcon> = {
   Users,
   X,
   Youtube,
+  Search,
+  Tags,
 };
 
 export function Icon({

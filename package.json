@@ -16,7 +16,9 @@
     "db:apply": "node scripts/apply-schema.mjs",
     "db:users": "node supabase/create-demo-users.mjs",
     "db:verify": "node scripts/verify-supabase.mjs",
-    "db:verify:content": "node scripts/verify-site-content.mjs"
+    "db:verify:content": "node scripts/verify-site-content.mjs",
+    "db:verify:fees": "node scripts/verify-fee-categories.mjs",
+    "db:seed:fees": "node scripts/seed-fee-categories.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

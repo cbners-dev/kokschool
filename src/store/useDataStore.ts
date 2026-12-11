@@ -462,6 +462,9 @@ interface DataState {
   recordPayment: (data: { studentId: string; amount: number; method: Payment['method']; term: string }) => void;
   addAnnouncement: (data: Omit<Announcement, 'id' | 'date'>) => void;
   removeAnnouncement: (id: string) => void;
+  addFeeCategory: (data: Omit<FeeCategory, 'id'>) => void;
+  updateFeeCategory: (id: string, data: Partial<Omit<FeeCategory, 'id'>>) => void;
+  removeFeeCategory: (id: string) => void;
   addResource: (data: Omit<LibraryResource, 'id'>) => void;
   removeResource: (id: string) => void;
   borrowResource: (id: string) => boolean;
@@ -918,7 +921,7 @@ const seedPayments: Payment[] = [
   { id: 'pay-8', studentId: 'kok-1011', studentName: 'Rukayat Yusuf', amount: 250000, method: 'Paystack', reference: 'PSK-891004', term: 'First Term', date: '2026-09-27' },
 ];
 
-const seedFeeCategories: FeeCategory[] = [
+export const seedFeeCategories: FeeCategory[] = [
   { id: 'fc-1', name: 'Tuition Fee', type: 'tuition', division: 'NURSERY_PRIMARY', amount: 250000, isActive: true, description: 'Annual tuition fee for Nursery & Primary division' },
   { id: 'fc-2', name: 'Tuition Fee', type: 'tuition', division: 'HIGH_SCHOOL', amount: 450000, isActive: true, description: 'Annual tuition fee for High School division' },
   { id: 'fc-3', name: 'Exam Fee', type: 'exam', division: 'NURSERY_PRIMARY', amount: 15000, isActive: true, description: 'Termly examination administration fee' },
@@ -2354,6 +2357,22 @@ export const useDataStore = create<DataState>()(
       },
       removeAnnouncement: (id) =>
         set({ announcements: get().announcements.filter((a) => a.id !== id) }),
+      addFeeCategory: (data) => {
+        const category: FeeCategory = {
+          ...data,
+          id: `fc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        };
+        set({ feeCategories: [category, ...get().feeCategories] });
+      },
+      updateFeeCategory: (id, data) => {
+        set({
+          feeCategories: get().feeCategories.map((category) =>
+            category.id === id ? { ...category, ...data } : category,
+          ),
+        });
+      },
+      removeFeeCategory: (id) =>
+        set({ feeCategories: get().feeCategories.filter((category) => category.id !== id) }),
       addResource: (data) => {
         const resource: LibraryResource = { ...data, id: `res-${Date.now()}` };
         set({ resources: [resource, ...get().resources] });

@@ -26,6 +26,7 @@ const PortalDashboard = lazy(() => import('@/pages/portal/Dashboard'));
 const PortalAdmissions = lazy(() => import('@/pages/portal/Admissions'));
 const PortalStudents = lazy(() => import('@/pages/portal/Students'));
 const PortalFees = lazy(() => import('@/pages/portal/Fees'));
+const PortalFeeCategories = lazy(() => import('@/pages/portal/FeeCategories'));
 const PortalLibrary = lazy(() => import('@/pages/portal/Library'));
 const PortalLms = lazy(() => import('@/pages/portal/Lms'));
 const PortalTimetable = lazy(() => import('@/pages/portal/Timetable'));
@@ -87,6 +88,7 @@ export default function App() {
           <Route path="admissions" element={<RoleRoute feature="admissions"><PortalAdmissions /></RoleRoute>} />
           <Route path="students" element={<RoleRoute feature="students"><PortalStudents /></RoleRoute>} />
           <Route path="fees" element={<RoleRoute feature="fees"><PortalFees /></RoleRoute>} />
+          <Route path="fee-categories" element={<RoleRoute feature="fee-categories"><PortalFeeCategories /></RoleRoute>} />
           <Route path="library" element={<RoleRoute feature="library"><PortalLibrary /></RoleRoute>} />
           <Route path="lms" element={<RoleRoute feature="lms"><PortalLms /></RoleRoute>} />
           <Route path="assignments" element={<RoleRoute feature="assignments"><PortalAssignments /></RoleRoute>} />
