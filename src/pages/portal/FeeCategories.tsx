@@ -12,7 +12,7 @@ import {
   type FeeCategoryType,
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
-import { canManage } from '@/lib/access';
+import { canAccessFeature, canManage } from '@/lib/access';
 import { cn } from '@/lib/cn';
 
 const TYPE_LABELS: Record<FeeCategoryType, string> = {
@@ -389,9 +389,13 @@ export default function PortalFeeCategories() {
       <p className="text-[11px] leading-5 text-slate-400">
         Category totals are the published amounts per division and are not a bill for any individual pupil. Actual
         student balances stay on the{' '}
-        <Link to="/portal/fees" className="font-semibold text-brand-red hover:underline">
-          Fees &amp; payments
-        </Link>{' '}
+        {canAccessFeature(user.role, 'fees') ? (
+          <Link to="/portal/fees" className="font-semibold text-brand-red hover:underline">
+            Fees &amp; payments
+          </Link>
+        ) : (
+          <span className="font-semibold text-slate-500">Fees &amp; payments</span>
+        )}{' '}
         page.
       </p>
 

@@ -247,7 +247,7 @@ export function PortalLayout() {
     <div className="min-h-screen bg-slate-50">
       {/* Desktop sidebar */}
       <aside
-        className="fixed inset-y-0 left-0 z-40 w-[264px] flex-col border-r border-white/5 bg-brand-ink text-white lg:flex transition-transform duration-200"
+        className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col border-r border-white/5 bg-brand-ink text-white transition-transform duration-200 lg:flex"
         style={{ transform: sidebarCollapsed ? 'translateX(-264px)' : 'translateX(0)' }}
       >
         <SidebarBody groups={groups} user={user} onLogout={handleLogout} unread={unread} />
@@ -273,8 +273,11 @@ export function PortalLayout() {
         </div>
       )}
 
-      <div className="lg:pl-0 flex flex-col lg:flex-row transition-colors"
-        style={{ paddingLeft: sidebarCollapsed ? '0' : '264px' }}
+      <div
+        className={cn(
+          'transition-[padding] duration-200',
+          sidebarCollapsed ? 'lg:pl-0' : 'lg:pl-[264px]',
+        )}
       >
         <Topbar onMenu={() => setMobileOpen(true)} noticeCount={noticeCount} setSidebarCollapsed={setSidebarCollapsed} sidebarCollapsed={sidebarCollapsed} />
         <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-8 lg:pt-8">
@@ -564,11 +567,10 @@ function Topbar({ onMenu, noticeCount, setSidebarCollapsed, sidebarCollapsed }: 
         <button
           type="button"
           onClick={() => setSidebarCollapsed((v) => !v)}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 text-slate-500 hover:text-brand-ink hover:border-brand-red/30 transition-colors lg:hidden"
+          className="hidden h-10 w-10 items-center justify-center rounded-xl border border-black/10 text-slate-500 transition-colors hover:border-brand-red/30 hover:text-brand-ink lg:flex"
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
-          <ChevronLeft className="h-5 w-5" />
-          {sidebarCollapsed ? <ChevronRight className="h-5 w-5" /> : null}
+          {sidebarCollapsed ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
         </button>
 
         <Link
