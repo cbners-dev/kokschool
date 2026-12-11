@@ -92,6 +92,8 @@ The live project is already provisioned:
   automatically the first time any user signs in, via the `seed_documents` RPC.
 - `scripts/verify-supabase.mjs` re-runs 27 live RLS checks (anonymous submit-only, parent/child isolation, student
   self-access, division-scoped staff, accountant/librarian separation, privilege-escalation attempts).
+- `scripts/seed-fee-categories.mjs` (`npm run db:seed:fees`) publishes the ten default fee categories idempotently;
+  `scripts/verify-fee-categories.mjs` and `scripts/verify-site-content.mjs` cover the fee and CMS policies.
 
 To provision another environment:
 
@@ -151,6 +153,8 @@ launch, and add the custom domain under Vercel → Project → Settings → Doma
   school, emergency contact, medical notes), guardian details, fee/attendance/academic summary, add-student workflow
 - **Fees & payments** — billed/collected/outstanding, collection rate, collection-by-class breakdown, arrears
   watchlist, payment recording, printable receipts and statements of account, CSV export, parent “pay now” flow
+- **Fee categories** — admin/accountant management of the published fee schedule: division-scoped pricing, fee types,
+  active/inactive toggles, add/edit/delete, class-specific categories and one-click restore of the ten defaults
 - **Learning (LMS)** — class notes, videos, assignments, quizzes and practice tests with due dates, links, filtering
   and teacher publishing tools
 - **Timetable** — weekly class timetable by period and day, subject teachers, rooms and teacher publishing tools
@@ -176,6 +180,8 @@ launch, and add the custom domain under Vercel → Project → Settings → Doma
 - **Announcements** — targeted by audience, division, class and category, with post/delete for authorised staff
 - **Website enquiries inbox** — read, reply and track contact-form messages
 - **Team & roles** — portal users, division scope and a permissions matrix
+- **Website content CMS** — admin-only editor for news, events, gallery, testimonials, leadership and site settings;
+  published content is read straight from Supabase by the public site
 - **Profile** — update personal details, view role/division, sign out
 
 ### Student engagement programme
@@ -206,6 +212,7 @@ rankings and the academic performance tracker.
 - Admission letter generation and public application capture
 - Fee arrears reporting, printable receipts and statements, class collection breakdown, CSV export and parent
   self-service payment flow
+- Division-scoped fee-category management with a live published schedule and seeded defaults
 - Learning management (notes, videos, assignments, quizzes, practice tests) and weekly timetables
 - Rich student records (class arm, previous school, emergency contacts, medical notes, academic summary)
 - Digital library catalogue with reservations
@@ -258,8 +265,12 @@ This keeps the UI contract stable while giving the server a single, auditable ac
     only library availability or reward stock, never prices or ownership metadata.
   - `profiles` are readable by the owner (staff may read all) and users can only update their own name/title/phone.
 - **Verification**: `npm run db:verify` runs the live RLS suite using only the public anon key, then removes its test
-  rows. Current result: **27/27 checks passed**. Insert triggers also reject rows whose owner list does not match the
-  student in the payload and stop users inserting their own profile or changing their role.
+  rows. `npm run db:verify:content` checks the public CMS (anonymous read, admin publish, other roles denied);
+  `npm run db:verify:fees` checks the fee-category path (registrar view-only, accountant writes). Current result:
+  **27/27 RLS checks, 7/7 content checks and 10/10 fee checks passed**. Insert triggers also reject rows whose owner
+  list does not match the student in the payload and stop users inserting their own profile or changing their role.
+- **Browser smoke test**: `node scripts/smoke-portal.mjs [baseUrl]` drives headless Chrome through sign-in, the fee
+  category screen, add/edit/delete persistence and mobile layouts (33 checks against the live deployment).
 
 ## Day / night mode
 
