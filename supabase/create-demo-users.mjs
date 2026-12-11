@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 /**
- * Create/repair the seven demo portal accounts in Supabase Auth.
+ * Create/repair every demo portal account in Supabase Auth.
+ *
+ * This list must stay in sync with `DEMO_ACCOUNTS` in
+ * `src/store/useAuthStore.ts` — the login page renders that list, so every
+ * email shown there has to exist in Supabase with the same password.
+ *
  * Safe to re-run: existing users are updated in place.
  *
  * Usage (PowerShell):
@@ -30,6 +35,66 @@ const accounts = [
     linked_student_ids: [],
   },
   {
+    email: 'primaryadmin@kingofkings.sch.ng',
+    legacy_id: 'usr-primary-admin',
+    name: 'Mrs. Chinedu Okafor',
+    role: 'ADMIN_PRIMARY',
+    division: 'NURSERY_PRIMARY',
+    title: 'Primary School Administrator',
+    phone: '+234 803 000 0008',
+    linked_student_ids: [],
+  },
+  {
+    email: 'secondaryadmin@kingofkings.sch.ng',
+    legacy_id: 'usr-secondary-admin',
+    name: 'Mr. Adebola Adeyemi',
+    role: 'ADMIN_SECONDARY',
+    division: 'HIGH_SCHOOL',
+    title: 'Secondary School Administrator',
+    phone: '+234 803 000 0009',
+    linked_student_ids: [],
+  },
+  {
+    email: 'primaryteacher1@kingofkings.sch.ng',
+    legacy_id: 'usr-primary-teacher1',
+    name: 'Mrs. Funmi Adeyemi',
+    role: 'TEACHER',
+    division: 'NURSERY_PRIMARY',
+    title: 'Class Teacher',
+    phone: '+234 803 003 0011',
+    linked_student_ids: [],
+  },
+  {
+    email: 'primaryteacher2@kingofkings.sch.ng',
+    legacy_id: 'usr-primary-teacher2',
+    name: 'Mr. Segun Olamide',
+    role: 'TEACHER',
+    division: 'NURSERY_PRIMARY',
+    title: 'Class Teacher',
+    phone: '+234 803 003 0012',
+    linked_student_ids: [],
+  },
+  {
+    email: 'secondaryteacher1@kingofkings.sch.ng',
+    legacy_id: 'usr-secondary-teacher1',
+    name: 'Mrs. Chioma Nwosu',
+    role: 'TEACHER',
+    division: 'HIGH_SCHOOL',
+    title: 'Head of Mathematics',
+    phone: '+234 803 003 0013',
+    linked_student_ids: [],
+  },
+  {
+    email: 'secondaryteacher2@kingofkings.sch.ng',
+    legacy_id: 'usr-secondary-teacher2',
+    name: 'Mr. Emeka Okoro',
+    role: 'TEACHER',
+    division: 'HIGH_SCHOOL',
+    title: 'Head of English',
+    phone: '+234 803 003 0014',
+    linked_student_ids: [],
+  },
+  {
     email: 'registrar@kingofkings.sch.ng',
     legacy_id: 'usr-registrar',
     name: 'Mr. Samuel Eze',
@@ -47,6 +112,26 @@ const accounts = [
     division: 'ALL',
     title: 'Bursar',
     phone: '+234 803 000 0003',
+    linked_student_ids: [],
+  },
+  {
+    email: 'primaryaccountant@kingofkings.sch.ng',
+    legacy_id: 'usr-primary-accountant',
+    name: 'Mrs. Funmi Okafor',
+    role: 'ACCOUNTANT',
+    division: 'NURSERY_PRIMARY',
+    title: 'Primary Bursar',
+    phone: '+234 803 003 0015',
+    linked_student_ids: [],
+  },
+  {
+    email: 'secondaryaccountant@kingofkings.sch.ng',
+    legacy_id: 'usr-secondary-accountant',
+    name: 'Mr. Kunle Adeyemi',
+    role: 'ACCOUNTANT',
+    division: 'HIGH_SCHOOL',
+    title: 'Secondary Bursar',
+    phone: '+234 803 003 0016',
     linked_student_ids: [],
   },
   {
@@ -163,11 +248,18 @@ async function upsertProfile(userId, account) {
 const existing = await listUsers();
 const byEmail = new Map(existing.map((user) => [user.email?.toLowerCase(), user]));
 
+let created = 0;
+let updated = 0;
+
 for (const account of accounts) {
   const found = byEmail.get(account.email.toLowerCase());
   const user = found ? await updateUser(found.id, account) : await createUser(account);
   await upsertProfile(user.id, account);
-  console.log(`${found ? 'updated' : 'created'} ${account.email} -> ${account.role} (${user.id})`);
+  if (found) updated += 1;
+  else created += 1;
+  console.log(`${found ? 'updated' : 'created'} ${account.email} -> ${account.role}`);
 }
 
-console.log(`\nDone. ${accounts.length} demo accounts ready (password: ${password}).`);
+console.log(
+  `\nDone. ${accounts.length} demo accounts ready (${created} created, ${updated} updated, password: ${password}).`,
+);

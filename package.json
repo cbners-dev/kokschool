@@ -18,6 +18,7 @@
     "db:verify": "node scripts/verify-supabase.mjs",
     "db:verify:content": "node scripts/verify-site-content.mjs",
     "db:verify:fees": "node scripts/verify-fee-categories.mjs",
+    "db:verify:demo": "node scripts/verify-demo-logins.mjs",
     "db:seed:fees": "node scripts/seed-fee-categories.mjs"
   },
   "dependencies": {

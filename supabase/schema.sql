@@ -21,7 +21,10 @@ create table if not exists public.profiles (
   email text not null,
   name text not null,
   role text not null check (
-    role in ('SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'TEACHER', 'STUDENT', 'PARENT', 'ACCOUNTANT', 'LIBRARIAN', 'APPLICANT')
+    role in (
+      'SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY', 'REGISTRAR',
+      'TEACHER', 'STUDENT', 'PARENT', 'ACCOUNTANT', 'LIBRARIAN', 'APPLICANT'
+    )
   ),
   division text not null default 'ALL' check (division in ('NURSERY_PRIMARY', 'HIGH_SCHOOL', 'ALL')),
   title text,
@@ -30,6 +33,16 @@ create table if not exists public.profiles (
   linked_student_ids text[] not null default '{}',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
+);
+
+-- Keep older databases in sync: the division-admin roles were added after the
+-- first release, so re-assert the constraint for existing installs.
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check check (
+  role in (
+    'SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY', 'REGISTRAR',
+    'TEACHER', 'STUDENT', 'PARENT', 'ACCOUNTANT', 'LIBRARIAN', 'APPLICANT'
+  )
 );
 
 alter table public.profiles enable row level security;
@@ -130,7 +143,7 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce(public.current_role() in ('SUPER_ADMIN', 'ADMIN'), false);
+  select coalesce(public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY'), false);
 $$;
 
 create or replace function public.is_staff()
@@ -141,7 +154,10 @@ security definer
 set search_path = public
 as $$
   select coalesce(
-    public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'ACCOUNTANT', 'LIBRARIAN', 'TEACHER'),
+    public.current_role() in (
+      'SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY',
+      'REGISTRAR', 'ACCOUNTANT', 'LIBRARIAN', 'TEACHER'
+    ),
     false
   );
 $$;
@@ -220,6 +236,8 @@ as $$
   select case public.current_role()
     when 'SUPER_ADMIN' then true
     when 'ADMIN' then true
+    when 'ADMIN_PRIMARY' then true
+    when 'ADMIN_SECONDARY' then true
     when 'REGISTRAR' then coll in ('applications', 'students', 'enquiries', 'announcements', 'payments')
     when 'ACCOUNTANT' then coll in ('students', 'payments', 'announcements')
     when 'LIBRARIAN' then coll in ('resources', 'announcements')
@@ -526,7 +544,7 @@ create policy fee_categories_insert on public.documents
   for insert to authenticated
   with check (
     collection = 'feeCategories'
-    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT')
+    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY') or public.current_role() = 'ACCOUNTANT')
   );
 
 drop policy if exists fee_categories_update on public.documents;
@@ -534,11 +552,11 @@ create policy fee_categories_update on public.documents
   for update to authenticated
   using (
     collection = 'feeCategories'
-    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT')
+    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY') or public.current_role() = 'ACCOUNTANT')
   )
   with check (
     collection = 'feeCategories'
-    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT')
+    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY') or public.current_role() = 'ACCOUNTANT')
   );
 
 drop policy if exists fee_categories_delete on public.documents;
@@ -546,7 +564,7 @@ create policy fee_categories_delete on public.documents
   for delete to authenticated
   using (
     collection = 'feeCategories'
-    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT')
+    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY') or public.current_role() = 'ACCOUNTANT')
   );
 
 -- ---------------------------------------------------------------------------
