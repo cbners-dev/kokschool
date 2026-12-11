@@ -166,6 +166,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-brand-ink/50 p-0 backdrop-blur-sm sm:items-center sm:p-6">
+      <div className="fixed inset-0 opacity-30 bg-brand-ink cursor-pointer" onClick={onClose} />
       <div
         className={cn(
           'relative w-full rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl',
