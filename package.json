@@ -15,7 +15,8 @@
     "check": "tsc -b --noEmit",
     "db:apply": "node scripts/apply-schema.mjs",
     "db:users": "node supabase/create-demo-users.mjs",
-    "db:verify": "node scripts/verify-supabase.mjs"
+    "db:verify": "node scripts/verify-supabase.mjs",
+    "db:verify:content": "node scripts/verify-site-content.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

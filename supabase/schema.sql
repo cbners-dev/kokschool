@@ -525,24 +525,28 @@ drop policy if exists fee_categories_insert on public.documents;
 create policy fee_categories_insert on public.documents
   for insert to authenticated
   with check (
-    public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT'
+    collection = 'feeCategories'
+    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT')
   );
 
 drop policy if exists fee_categories_update on public.documents;
 create policy fee_categories_update on public.documents
   for update to authenticated
   using (
-    public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT'
+    collection = 'feeCategories'
+    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT')
   )
   with check (
-    public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT'
+    collection = 'feeCategories'
+    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT')
   );
 
 drop policy if exists fee_categories_delete on public.documents;
 create policy fee_categories_delete on public.documents
   for delete to authenticated
   using (
-    public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT'
+    collection = 'feeCategories'
+    and (public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT')
   );
 
 -- ---------------------------------------------------------------------------

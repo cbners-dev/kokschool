@@ -11,6 +11,27 @@
  * creates a few clearly-named test rows and removes them again at the end.
  */
 import { createClient } from '@supabase/supabase-js';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+// Fall back to the local env files so `npm run db:verify` works without
+// exporting the two variables by hand.
+if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const env = {};
+  for (const file of ['.env.local', '.env']) {
+    try {
+      const content = await readFile(join(root, file), 'utf8');
+      for (const line of content.split('\n')) {
+        const match = line.match(/^([A-Za-z_]+)=(.*?)\r?$/);
+        if (match) env[match[1]] = match[2].trim();
+      }
+    } catch {}
+  }
+  process.env.SUPABASE_URL ??= env.VITE_SUPABASE_URL;
+  process.env.SUPABASE_ANON_KEY ??= env.VITE_SUPABASE_ANON_KEY;
+}
 
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
