@@ -98,8 +98,9 @@ The live project is already provisioned:
 - `supabase/create-demo-users.mjs` creates/repairs the seven demo Auth users (password `kok1234`) and their profiles.
 - The demo dataset has been seeded into `documents` (519 rows across all collections). A fresh project seeds itself
   automatically the first time any user signs in, via the `seed_documents` RPC.
-- `scripts/verify-supabase.mjs` re-runs 27 live RLS checks (anonymous submit-only, parent/child isolation, student
-  self-access, division-scoped staff, accountant/librarian separation, privilege-escalation attempts).
+- `scripts/verify-supabase.mjs` re-runs 44 live RLS checks (anonymous submit-only, parent/child isolation, student
+  self-access, division-scoped staff, accountant/librarian separation, staff read separation, division admins scoped to
+  their own division, privilege-escalation attempts).
 - `scripts/seed-fee-categories.mjs` (`npm run db:seed:fees`) publishes the ten default fee categories idempotently;
   `scripts/verify-fee-categories.mjs` and `scripts/verify-site-content.mjs` cover the fee and CMS policies.
 
@@ -277,9 +278,13 @@ This keeps the UI contract stable while giving the server a single, auditable ac
   rows. `npm run db:verify:content` checks the public CMS (anonymous read, admin publish, other roles denied);
   `npm run db:verify:fees` checks the fee-category path (registrar view-only, accountant writes);
   `npm run db:verify:demo` signs in every account shown on the login page (15/15). Current result:
-  **27/27 RLS checks, 7/7 content checks, 10/10 fee checks and 15/15 demo logins passed**. Insert triggers also reject
+  **44/44 RLS checks, 7/7 content checks, 10/10 fee checks and 15/15 demo logins passed**. Insert triggers also reject
   rows whose owner list does not match the student in the payload and stop users inserting their own profile or
   changing their role.
+- **Role separation audit**: `npm run audit:roles -- [baseUrl]` signs in as ten demo accounts and checks every portal
+  route against `src/lib/access.ts` (the same matrix the sidebar and route guards use). It fails if a sidebar link
+  leaks a forbidden section, a permitted section is missing from the menu, the dashboard advertises a section the role
+  cannot open, or a route guard disagrees with the matrix — 42 checks against a local dev server or deployment.
 - **Browser smoke test**: `node scripts/smoke-portal.mjs [baseUrl]` drives headless Chrome through sign-in, the fee
   category screen, add/edit/delete persistence and mobile layouts (33 checks against the live deployment).
 

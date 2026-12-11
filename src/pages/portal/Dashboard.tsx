@@ -379,7 +379,11 @@ export default function PortalDashboard() {
         {isFamily ? (
           <>
             <Kpi label={user.role === 'PARENT' ? 'Children enrolled' : 'My class'} value={scopedStudents.length} hint={scopedStudents.map((s) => s.className).join(', ') || '—'} icon={<Users className="h-5 w-5" />} tone="gold" />
-            <Kpi label="Total billed" value={naira(totalBilled)} hint="Current session" icon={<Wallet className="h-5 w-5" />} tone="red" />
+            {familyCanSeeFees ? (
+              <Kpi label="Total billed" value={naira(totalBilled)} hint="Current session" icon={<Wallet className="h-5 w-5" />} tone="red" />
+            ) : (
+              <Kpi label="Points" value={familyLearning.reduce((n, row) => n + row.points.balance, 0)} hint="Reward points earned" icon={<Award className="h-5 w-5" />} tone="red" />
+            )}
             {familyCanSeeFees ? (
               <Kpi label="Outstanding" value={naira(outstanding)} hint={outstanding > 0 ? 'Payment required' : 'All settled'} icon={<Wallet className="h-5 w-5" />} tone="ink" />
             ) : (
@@ -607,7 +611,9 @@ export default function PortalDashboard() {
         {isFamily ? (
           <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm xl:col-span-2">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-brand-ink">My children</h2>
+              <h2 className="text-sm font-bold text-brand-ink">
+                {user.role === 'PARENT' ? 'My children' : 'My learning'}
+              </h2>
               <Link to="/portal/results" className="link-underline text-xs">
                 Results <ArrowRight className="h-3.5 w-3.5" />
               </Link>

@@ -65,6 +65,8 @@ export default function PortalStudents() {
 
   const canAdd = canManage(user?.role, 'students');
   const showFees = canAccessFeature(user?.role, 'fees');
+  const showAcademic =
+    canAccessFeature(user?.role, 'results') || canAccessFeature(user?.role, 'attendance');
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,7 +240,7 @@ export default function PortalStudents() {
               </div>
             )}
 
-            {selectedAttendance && (
+            {showAcademic && selectedAttendance && (
               <div className="rounded-xl border border-black/5 p-4">
                 <p className="text-xs font-bold text-brand-ink">Attendance this term</p>
                 <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-100">
@@ -254,6 +256,7 @@ export default function PortalStudents() {
               </div>
             )}
 
+            {showAcademic && (
             <div className="rounded-xl border border-black/5 p-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-xs font-bold text-brand-ink">Academic record</p>
@@ -280,6 +283,7 @@ export default function PortalStudents() {
                 <p className="mt-2 text-[11px] text-slate-400">No published results for the current term yet.</p>
               )}
             </div>
+            )}
 
             <div className="flex justify-end border-t border-black/5 pt-4">
               <button type="button" onClick={() => setSelected(null)} className="btn-dark !py-2.5 text-[13px]">Close</button>

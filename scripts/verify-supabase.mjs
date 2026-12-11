@@ -343,6 +343,64 @@ try {
     );
     check('librarian cannot record payments', Boolean(libPay), libPay?.message ?? 'no error');
   }
+
+  /* --------------------- staff read separation (can_read) ------------------ */
+  {
+    const countDocs = async (supabase, collection) => {
+      const { data, error } = await supabase.from('documents').select('record_id').eq('collection', collection);
+      if (error) return -1;
+      return (data ?? []).length;
+    };
+
+    const teacher = await signIn('teacher@kingofkings.sch.ng');
+    check('teacher cannot read fee payments', (await countDocs(teacher, 'payments')) === 0);
+    check('teacher cannot read the fee schedule', (await countDocs(teacher, 'feeCategories')) === 0);
+    check('teacher cannot read admission applications', (await countDocs(teacher, 'applications')) === 0);
+    check('teacher can read class results', (await countDocs(teacher, 'results')) > 0);
+    check('teacher can read attendance', (await countDocs(teacher, 'attendance')) > 0);
+
+    const accountant = await signIn('accountant@kingofkings.sch.ng');
+    check('accountant can read the fee schedule', (await countDocs(accountant, 'feeCategories')) > 0);
+    check('accountant cannot read results', (await countDocs(accountant, 'results')) === 0);
+    check('accountant cannot read attendance', (await countDocs(accountant, 'attendance')) === 0);
+
+    const librarian = await signIn('librarian@kingofkings.sch.ng');
+    check('librarian can read the catalogue', (await countDocs(librarian, 'resources')) > 0);
+    check('librarian cannot read results', (await countDocs(librarian, 'results')) === 0);
+
+    const registrar = await signIn('registrar@kingofkings.sch.ng');
+    check('registrar cannot read fee payments', (await countDocs(registrar, 'payments')) === 0);
+    check('registrar can read admission applications', (await countDocs(registrar, 'applications')) > 0);
+    check('registrar can read the fee schedule', (await countDocs(registrar, 'feeCategories')) > 0);
+
+    const student = await signIn('student@kingofkings.sch.ng');
+    check('student cannot read fee payments', (await countDocs(student, 'payments')) === 0);
+    check('student cannot read the fee schedule', (await countDocs(student, 'feeCategories')) === 0);
+
+    const primaryAdmin = await signIn('primaryadmin@kingofkings.sch.ng');
+    const { data: primaryStudents } = await primaryAdmin
+      .from('documents')
+      .select('division')
+      .eq('collection', 'students');
+    check(
+      'primary admin only sees its own division',
+      (primaryStudents ?? []).length > 0 &&
+        primaryStudents.every((r) => r.division === 'NURSERY_PRIMARY' || r.division === 'ALL'),
+      [...new Set((primaryStudents ?? []).map((r) => r.division))].join(', '),
+    );
+
+    const secondaryAdmin = await signIn('secondaryadmin@kingofkings.sch.ng');
+    const { data: secondaryStudents } = await secondaryAdmin
+      .from('documents')
+      .select('division')
+      .eq('collection', 'students');
+    check(
+      'secondary admin only sees its own division',
+      (secondaryStudents ?? []).length > 0 &&
+        secondaryStudents.every((r) => r.division === 'HIGH_SCHOOL' || r.division === 'ALL'),
+      [...new Set((secondaryStudents ?? []).map((r) => r.division))].join(', '),
+    );
+  }
 } catch (error) {
   check('verification suite completed', false, error instanceof Error ? error.message : String(error));
 } finally {

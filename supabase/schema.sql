@@ -143,7 +143,7 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce(public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY'), false);
+  select coalesce(public.current_role() in ('SUPER_ADMIN', 'ADMIN'), false);
 $$;
 
 create or replace function public.is_staff()
@@ -238,7 +238,7 @@ as $$
     when 'ADMIN' then true
     when 'ADMIN_PRIMARY' then true
     when 'ADMIN_SECONDARY' then true
-    when 'REGISTRAR' then coll in ('applications', 'students', 'enquiries', 'announcements', 'payments')
+    when 'REGISTRAR' then coll in ('applications', 'students', 'enquiries', 'announcements')
     when 'ACCOUNTANT' then coll in ('students', 'payments', 'announcements')
     when 'LIBRARIAN' then coll in ('resources', 'announcements')
     when 'TEACHER' then coll in (
@@ -247,6 +247,46 @@ as $$
       'competitionScores', 'devotionals', 'characterChallenges',
       'characterNominations', 'pointEntries', 'studentBadges', 'submissions',
       'redemptions', 'settings'
+    )
+    else false
+  end;
+$$;
+
+-- Which collections a staff member may read. Kept separate from `can_manage`
+-- so, for example, a teacher can read the class timetable and results but never
+-- payments, the fee schedule, admissions enquiries or website settings.
+create or replace function public.can_read(coll text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case public.current_role()
+    when 'SUPER_ADMIN' then true
+    when 'ADMIN' then true
+    when 'ADMIN_PRIMARY' then true
+    when 'ADMIN_SECONDARY' then true
+    -- Registrars handle admissions and records, never money.
+    when 'REGISTRAR' then coll <> 'payments'
+    -- Finance sees students and fees only.
+    when 'ACCOUNTANT' then coll in (
+      'students', 'payments', 'feeCategories', 'announcements', 'settings'
+    )
+    when 'LIBRARIAN' then coll in (
+      'students', 'resources', 'readingResources', 'readingSubmissions',
+      'announcements', 'badges', 'studentBadges', 'rewards', 'redemptions',
+      'pointEntries', 'settings'
+    )
+    -- Teachers see teaching data, never fees, admissions or the website CMS.
+    when 'TEACHER' then coll in (
+      'students', 'announcements', 'resources', 'materials', 'timetable',
+      'assignments', 'submissions', 'quizzes', 'quizAttempts',
+      'readingResources', 'readingSubmissions', 'results', 'attendance',
+      'competitions', 'competitionScores', 'devotionals',
+      'characterChallenges', 'characterEntries', 'characterNominations',
+      'pointEntries', 'badges', 'studentBadges', 'rewards', 'redemptions',
+      'settings'
     )
     else false
   end;
@@ -283,13 +323,23 @@ drop policy if exists documents_select on public.documents;
 create policy documents_select on public.documents
   for select to authenticated
   using (
-    public.is_admin()
-    or (public.is_staff() and public.division_visible(division))
+    (
+      public.is_staff()
+      and public.can_read(collection)
+      and public.division_visible(division)
+    )
     or (
       public.is_family()
       and (
-        owner_ids && public.current_linked_ids()
-        or (collection = any (public.content_collections()) and public.family_division_visible(division))
+        (
+          owner_ids && public.current_linked_ids()
+          -- Fee records belong to the parent, not the student account.
+          and not (collection = 'payments' and public.current_role() = 'STUDENT')
+        )
+        or (
+          collection = any (public.content_collections())
+          and public.family_division_visible(division)
+        )
       )
     )
   );
@@ -537,13 +587,20 @@ grant execute on function public.seed_documents(jsonb) to authenticated;
 drop policy if exists fee_categories_select on public.documents;
 create policy fee_categories_select on public.documents
   for select to authenticated
-  using (collection = 'feeCategories');
+  using (
+    collection = 'feeCategories'
+    and public.current_role() in (
+      'SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY', 'ACCOUNTANT', 'REGISTRAR'
+    )
+    and public.division_visible(division)
+  );
 
 drop policy if exists fee_categories_insert on public.documents;
 create policy fee_categories_insert on public.documents
   for insert to authenticated
   with check (
     collection = 'feeCategories'
+    and public.division_visible(division)
     and (public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY') or public.current_role() = 'ACCOUNTANT')
   );
 
@@ -552,10 +609,12 @@ create policy fee_categories_update on public.documents
   for update to authenticated
   using (
     collection = 'feeCategories'
+    and public.division_visible(division)
     and (public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY') or public.current_role() = 'ACCOUNTANT')
   )
   with check (
     collection = 'feeCategories'
+    and public.division_visible(division)
     and (public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY') or public.current_role() = 'ACCOUNTANT')
   );
 
@@ -564,6 +623,7 @@ create policy fee_categories_delete on public.documents
   for delete to authenticated
   using (
     collection = 'feeCategories'
+    and public.division_visible(division)
     and (public.current_role() in ('SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY') or public.current_role() = 'ACCOUNTANT')
   );
 

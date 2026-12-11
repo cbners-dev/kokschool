@@ -40,11 +40,13 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { cn } from '@/lib/cn';
 import { useAuthStore, ROLE_LABELS, DIVISION_LABELS, type Role } from '@/store/useAuthStore';
 import { useDataStore } from '@/store/useDataStore';
+import { canAccessFeature, type Feature } from '@/lib/access';
 
 interface NavItem {
   label: string;
   to: string;
   icon: LucideIcon;
+  feature: Feature;
   end?: boolean;
 }
 
@@ -53,29 +55,29 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const dashboard: NavItem = { label: 'Dashboard', to: '/portal', icon: LayoutDashboard, end: true };
-const admissions: NavItem = { label: 'Admissions', to: '/portal/admissions', icon: ClipboardList };
-const students: NavItem = { label: 'Students', to: '/portal/students', icon: Users };
-const fees: NavItem = { label: 'Fees & Payments', to: '/portal/fees', icon: Wallet };
-const feeCategories: NavItem = { label: 'Fee Categories', to: '/portal/fee-categories', icon: Tags };
-const library: NavItem = { label: 'Digital Library', to: '/portal/library', icon: LibraryBig };
-const results: NavItem = { label: 'Results', to: '/portal/results', icon: FileBarChart2 };
-const attendance: NavItem = { label: 'Attendance', to: '/portal/attendance', icon: CalendarCheck2 };
-const lms: NavItem = { label: 'Learning (LMS)', to: '/portal/lms', icon: BookOpenCheck };
-const timetable: NavItem = { label: 'Timetable', to: '/portal/timetable', icon: CalendarDays };
-const announcements: NavItem = { label: 'Announcements', to: '/portal/announcements', icon: Megaphone };
-const messages: NavItem = { label: 'Enquiries', to: '/portal/messages', icon: MessageSquare };
-const team: NavItem = { label: 'Team & Roles', to: '/portal/team', icon: UserCog };
-const website: NavItem = { label: 'Website Content', to: '/portal/website', icon: Globe };
-const profile: NavItem = { label: 'My Profile', to: '/portal/profile', icon: Settings };
-const assignments: NavItem = { label: 'Assignments', to: '/portal/assignments', icon: ListChecks };
-const quizzes: NavItem = { label: 'Weekly Quiz', to: '/portal/quiz', icon: Timer };
-const achievements: NavItem = { label: 'Points & Rewards', to: '/portal/achievements', icon: Award };
-const reading: NavItem = { label: 'Reading Club', to: '/portal/reading', icon: BookOpen };
-const tutor: NavItem = { label: 'AI Tutor', to: '/portal/tutor', icon: Bot };
-const competitions: NavItem = { label: 'Competitions', to: '/portal/competitions', icon: Swords };
-const kingdom: NavItem = { label: 'Kingdom Builders', to: '/portal/kingdom-builders', icon: Church };
-const progress: NavItem = { label: 'Progress Tracker', to: '/portal/progress', icon: TrendingUp };
+const dashboard: NavItem = { label: 'Dashboard', to: '/portal', icon: LayoutDashboard, feature: 'dashboard', end: true };
+const admissions: NavItem = { label: 'Admissions', to: '/portal/admissions', icon: ClipboardList, feature: 'admissions' };
+const students: NavItem = { label: 'Students', to: '/portal/students', icon: Users, feature: 'students' };
+const fees: NavItem = { label: 'Fees & Payments', to: '/portal/fees', icon: Wallet, feature: 'fees' };
+const feeCategories: NavItem = { label: 'Fee Categories', to: '/portal/fee-categories', icon: Tags, feature: 'fee-categories' };
+const library: NavItem = { label: 'Digital Library', to: '/portal/library', icon: LibraryBig, feature: 'library' };
+const results: NavItem = { label: 'Results', to: '/portal/results', icon: FileBarChart2, feature: 'results' };
+const attendance: NavItem = { label: 'Attendance', to: '/portal/attendance', icon: CalendarCheck2, feature: 'attendance' };
+const lms: NavItem = { label: 'Learning (LMS)', to: '/portal/lms', icon: BookOpenCheck, feature: 'lms' };
+const timetable: NavItem = { label: 'Timetable', to: '/portal/timetable', icon: CalendarDays, feature: 'timetable' };
+const announcements: NavItem = { label: 'Announcements', to: '/portal/announcements', icon: Megaphone, feature: 'announcements' };
+const messages: NavItem = { label: 'Enquiries', to: '/portal/messages', icon: MessageSquare, feature: 'messages' };
+const team: NavItem = { label: 'Team & Roles', to: '/portal/team', icon: UserCog, feature: 'team' };
+const website: NavItem = { label: 'Website Content', to: '/portal/website', icon: Globe, feature: 'website' };
+const profile: NavItem = { label: 'My Profile', to: '/portal/profile', icon: Settings, feature: 'profile' };
+const assignments: NavItem = { label: 'Assignments', to: '/portal/assignments', icon: ListChecks, feature: 'assignments' };
+const quizzes: NavItem = { label: 'Weekly Quiz', to: '/portal/quiz', icon: Timer, feature: 'quizzes' };
+const achievements: NavItem = { label: 'Points & Rewards', to: '/portal/achievements', icon: Award, feature: 'achievements' };
+const reading: NavItem = { label: 'Reading Club', to: '/portal/reading', icon: BookOpen, feature: 'reading' };
+const tutor: NavItem = { label: 'AI Tutor', to: '/portal/tutor', icon: Bot, feature: 'tutor' };
+const competitions: NavItem = { label: 'Competitions', to: '/portal/competitions', icon: Swords, feature: 'competitions' };
+const kingdom: NavItem = { label: 'Kingdom Builders', to: '/portal/kingdom-builders', icon: Church, feature: 'kingdom' };
+const progress: NavItem = { label: 'Progress Tracker', to: '/portal/progress', icon: TrendingUp, feature: 'progress' };
 
 const MOBILE_SHORT_LABELS: Record<string, string> = {
   Dashboard: 'Home',
@@ -116,7 +118,7 @@ function mobileTabsFor(role: Role): NavItem[] {
   }
 }
 
-function navFor(role: Role): NavGroup[] {
+function rawNavFor(role: Role): NavGroup[] {
   switch (role) {
     case 'SUPER_ADMIN':
     case 'ADMIN':
@@ -135,7 +137,7 @@ function navFor(role: Role): NavGroup[] {
         { label: 'Overview', items: [dashboard] },
         { label: 'Admissions', items: [admissions, students] },
         { label: 'Finance', items: [feeCategories] },
-        { label: 'Academics', items: [progress, competitions, achievements] },
+        { label: 'Academics', items: [results, progress] },
         { label: 'Communication', items: [announcements, messages] },
         { label: 'Account', items: [profile] },
       ];
@@ -164,7 +166,7 @@ function navFor(role: Role): NavGroup[] {
     case 'PARENT':
       return [
         { label: 'Overview', items: [dashboard] },
-        { label: 'Daily Learning', items: [assignments, quizzes, reading, tutor] },
+        { label: 'Daily Learning', items: [assignments, quizzes, lms, reading, tutor] },
         { label: 'Progress & Rewards', items: [progress, achievements, competitions, kingdom, results] },
         { label: 'School Life', items: [timetable, attendance, fees, library] },
         { label: 'Communication', items: [announcements] },
@@ -173,7 +175,7 @@ function navFor(role: Role): NavGroup[] {
     case 'STUDENT':
       return [
         { label: 'Overview', items: [dashboard] },
-        { label: 'Daily Learning', items: [assignments, quizzes, reading, tutor] },
+        { label: 'Daily Learning', items: [assignments, quizzes, lms, reading, tutor] },
         { label: 'Progress & Rewards', items: [progress, achievements, competitions, kingdom, results] },
         { label: 'School Life', items: [timetable, attendance, fees, library] },
         { label: 'Communication', items: [announcements] },
@@ -182,6 +184,21 @@ function navFor(role: Role): NavGroup[] {
     default:
       return [{ label: 'Overview', items: [dashboard, profile] }];
   }
+}
+
+/**
+ * The single gatekeeper for navigation: every item must be allowed by the
+ * shared access matrix (`canAccessFeature`), the same function that guards the
+ * route. This makes it impossible for a menu to offer a page the role cannot
+ * open — the previous hand-written lists drifted out of sync.
+ */
+function navFor(role: Role): NavGroup[] {
+  return rawNavFor(role)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => canAccessFeature(role, item.feature)),
+    }))
+    .filter((group) => group.items.length > 0);
 }
 
 export function PortalLayout() {
@@ -334,7 +351,7 @@ function MobileTabBar({
   onMore: () => void;
   moreOpen: boolean;
 }) {
-  const tabs = mobileTabsFor(role);
+  const tabs = mobileTabsFor(role).filter((item) => canAccessFeature(role, item.feature));
 
   return (
     <nav
