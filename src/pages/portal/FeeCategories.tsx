@@ -160,7 +160,7 @@ export default function PortalFeeCategories() {
   const restoreDefaults = () => {
     const exists = new Set(scoped.map((category) => `${category.name}|${category.division ?? 'ALL'}`));
     const missing = seedFeeCategories.filter((seed) => {
-      if (!seesBothDivisions && seed.division && seed.division !== user?.division) return false;
+      if (!seesBothDivisions && seed.division !== user?.division) return false;
       return !exists.has(`${seed.name}|${seed.division ?? 'ALL'}`);
     });
     if (!missing.length) {
