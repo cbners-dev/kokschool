@@ -9,6 +9,19 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+// Try to load from .env file if env vars not set
+const envPath = join(dirname(fileURLToPath(import.meta.url)), '..', '.env');
+try {
+  const envContent = await readFile(envPath, 'utf8');
+  const envLines = envContent.split('\n');
+  for (const line of envLines) {
+    const match = line.match(/^([A-Z_]+)=(.*)$/);
+    if (match) {
+      process.env[match[1]] = match[2];
+    }
+  }
+} catch {}
+
 const token = process.env.SUPABASE_ACCESS_TOKEN;
 const ref = process.env.SUPABASE_PROJECT_REF;
 

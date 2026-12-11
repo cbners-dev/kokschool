@@ -22,6 +22,7 @@ import {
   type MaterialType,
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
+import { canManage as canManageFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
 
 const TYPES: MaterialType[] = ['Note', 'Video', 'Assignment', 'Quiz', 'Practice Test'];
@@ -60,7 +61,7 @@ export default function PortalLms() {
   const [form, setForm] = useState(emptyMaterial);
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
-  const canManage = user?.role === 'TEACHER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  const canManage = canManageFeature(user?.role, 'lms');
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];

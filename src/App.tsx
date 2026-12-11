@@ -4,6 +4,7 @@ import { PublicLayout } from '@/components/layout/PublicLayout';
 import { PortalLayout } from '@/components/portal/PortalLayout';
 import { RequireAuth, RequireRole } from '@/components/portal/Guards';
 import { RouteFallback } from '@/components/ui/RouteFallback';
+import { rolesFor } from '@/lib/access';
 
 const HomePage = lazy(() => import('@/pages/Home'));
 const AboutPage = lazy(() => import('@/pages/About'));
@@ -32,6 +33,7 @@ const PortalResults = lazy(() => import('@/pages/portal/Results'));
 const PortalAttendance = lazy(() => import('@/pages/portal/Attendance'));
 const PortalAnnouncements = lazy(() => import('@/pages/portal/Announcements'));
 const PortalMessages = lazy(() => import('@/pages/portal/Messages'));
+const PortalWebsite = lazy(() => import('@/pages/portal/WebsiteContent'));
 const PortalTeam = lazy(() => import('@/pages/portal/Team'));
 const PortalProfile = lazy(() => import('@/pages/portal/Profile'));
 const PortalAssignments = lazy(() => import('@/pages/portal/Assignments'));
@@ -42,6 +44,11 @@ const PortalTutor = lazy(() => import('@/pages/portal/Tutor'));
 const PortalCompetitions = lazy(() => import('@/pages/portal/Competitions'));
 const PortalKingdomBuilders = lazy(() => import('@/pages/portal/KingdomBuilders'));
 const PortalProgress = lazy(() => import('@/pages/portal/Progress'));
+
+/** Every portal route is wrapped in the same role list used by the sidebar. */
+function RoleRoute({ feature, children }: { feature: Parameters<typeof rolesFor>[0]; children: React.ReactNode }) {
+  return <RequireRole roles={rolesFor(feature)}>{children}</RequireRole>;
+}
 
 export default function App() {
   return (
@@ -77,103 +84,27 @@ export default function App() {
           }
         >
           <Route index element={<PortalDashboard />} />
-          <Route
-            path="admissions"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'REGISTRAR']}>
-                <PortalAdmissions />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="students"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'ACCOUNTANT', 'TEACHER']}>
-                <PortalStudents />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="fees"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'PARENT', 'STUDENT']}>
-                <PortalFees />
-              </RequireRole>
-            }
-          />
-          <Route path="library" element={<PortalLibrary />} />
-          <Route path="lms" element={<PortalLms />} />
-          <Route
-            path="assignments"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'TEACHER', 'PARENT', 'STUDENT']}>
-                <PortalAssignments />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="quiz"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'TEACHER', 'PARENT', 'STUDENT']}>
-                <PortalQuizzes />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="achievements"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'TEACHER', 'REGISTRAR', 'PARENT', 'STUDENT']}>
-                <PortalAchievements />
-              </RequireRole>
-            }
-          />
-          <Route path="reading" element={<PortalReading />} />
-          <Route path="tutor" element={<PortalTutor />} />
-          <Route path="competitions" element={<PortalCompetitions />} />
-          <Route path="kingdom-builders" element={<PortalKingdomBuilders />} />
-          <Route
-            path="progress"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'TEACHER', 'PARENT', 'STUDENT']}>
-                <PortalProgress />
-              </RequireRole>
-            }
-          />
-          <Route path="timetable" element={<PortalTimetable />} />
-          <Route
-            path="results"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'TEACHER', 'PARENT', 'STUDENT']}>
-                <PortalResults />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="attendance"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'TEACHER', 'PARENT', 'STUDENT']}>
-                <PortalAttendance />
-              </RequireRole>
-            }
-          />
-          <Route path="announcements" element={<PortalAnnouncements />} />
-          <Route
-            path="messages"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN', 'REGISTRAR']}>
-                <PortalMessages />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="team"
-            element={
-              <RequireRole roles={['SUPER_ADMIN', 'ADMIN']}>
-                <PortalTeam />
-              </RequireRole>
-            }
-          />
-          <Route path="profile" element={<PortalProfile />} />
+          <Route path="admissions" element={<RoleRoute feature="admissions"><PortalAdmissions /></RoleRoute>} />
+          <Route path="students" element={<RoleRoute feature="students"><PortalStudents /></RoleRoute>} />
+          <Route path="fees" element={<RoleRoute feature="fees"><PortalFees /></RoleRoute>} />
+          <Route path="library" element={<RoleRoute feature="library"><PortalLibrary /></RoleRoute>} />
+          <Route path="lms" element={<RoleRoute feature="lms"><PortalLms /></RoleRoute>} />
+          <Route path="assignments" element={<RoleRoute feature="assignments"><PortalAssignments /></RoleRoute>} />
+          <Route path="quiz" element={<RoleRoute feature="quizzes"><PortalQuizzes /></RoleRoute>} />
+          <Route path="achievements" element={<RoleRoute feature="achievements"><PortalAchievements /></RoleRoute>} />
+          <Route path="reading" element={<RoleRoute feature="reading"><PortalReading /></RoleRoute>} />
+          <Route path="tutor" element={<RoleRoute feature="tutor"><PortalTutor /></RoleRoute>} />
+          <Route path="competitions" element={<RoleRoute feature="competitions"><PortalCompetitions /></RoleRoute>} />
+          <Route path="kingdom-builders" element={<RoleRoute feature="kingdom"><PortalKingdomBuilders /></RoleRoute>} />
+          <Route path="progress" element={<RoleRoute feature="progress"><PortalProgress /></RoleRoute>} />
+          <Route path="timetable" element={<RoleRoute feature="timetable"><PortalTimetable /></RoleRoute>} />
+          <Route path="results" element={<RoleRoute feature="results"><PortalResults /></RoleRoute>} />
+          <Route path="attendance" element={<RoleRoute feature="attendance"><PortalAttendance /></RoleRoute>} />
+          <Route path="announcements" element={<RoleRoute feature="announcements"><PortalAnnouncements /></RoleRoute>} />
+          <Route path="messages" element={<RoleRoute feature="messages"><PortalMessages /></RoleRoute>} />
+          <Route path="website" element={<RoleRoute feature="website"><PortalWebsite /></RoleRoute>} />
+          <Route path="team" element={<RoleRoute feature="team"><PortalTeam /></RoleRoute>} />
+          <Route path="profile" element={<RoleRoute feature="profile"><PortalProfile /></RoleRoute>} />
           <Route
             path="*"
             element={

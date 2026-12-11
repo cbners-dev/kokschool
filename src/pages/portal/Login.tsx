@@ -137,7 +137,7 @@ export default function PortalLogin() {
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
                     autoComplete="current-password"
-                    className={`${fieldClass} px-10`}
+                    className={`${fieldClass} pl-12`}
                     required
                   />
                   <button

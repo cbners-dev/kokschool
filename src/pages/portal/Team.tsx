@@ -2,16 +2,15 @@ import { ShieldCheck, UserCog } from 'lucide-react';
 import { useDataStore } from '@/store/useDataStore';
 import { DEMO_ACCOUNTS, DIVISION_LABELS, ROLE_LABELS } from '@/store/useAuthStore';
 import { Badge, Panel } from '@/components/portal/ui';
+import { STAFF_PERMISSION_ROWS } from '@/lib/access';
 
-const permissions = [
-  { area: 'Admissions', admin: true, registrar: true, accountant: false, librarian: false, teacher: false },
-  { area: 'Student records', admin: true, registrar: true, accountant: true, librarian: false, teacher: true },
-  { area: 'Fees & payments', admin: true, registrar: false, accountant: true, librarian: false, teacher: false },
-  { area: 'Results', admin: true, registrar: true, accountant: false, librarian: false, teacher: true },
-  { area: 'Attendance', admin: true, registrar: false, accountant: false, librarian: false, teacher: true },
-  { area: 'Library', admin: true, registrar: false, accountant: false, librarian: true, teacher: false },
-  { area: 'Announcements', admin: true, registrar: true, accountant: false, librarian: false, teacher: true },
-];
+const staffColumns = [
+  { role: 'ADMIN', label: 'Admin' },
+  { role: 'REGISTRAR', label: 'Registrar' },
+  { role: 'ACCOUNTANT', label: 'Accountant' },
+  { role: 'LIBRARIAN', label: 'Librarian' },
+  { role: 'TEACHER', label: 'Teacher' },
+] as const;
 
 export default function PortalTeam() {
   const { students } = useDataStore();
@@ -83,16 +82,27 @@ export default function PortalTeam() {
               </tr>
             </thead>
             <tbody>
-              {permissions.map((p) => (
-                <tr key={p.area} className="border-t border-black/5">
-                  <td className="px-4 py-2.5 text-left font-medium text-brand-ink">{p.area}</td>
-                  {[p.admin, p.registrar, p.accountant, p.librarian, p.teacher].map((allowed, i) => (
-                    <td key={i} className="px-3 py-2.5">
-                      <span className={allowed ? 'font-bold text-emerald-600' : 'text-slate-300'}>{allowed ? 'Yes' : '—'}</span>
+              {STAFF_PERMISSION_ROWS.map((permission) => {
+                const allowed = permission.allowed;
+                return (
+                  <tr key={permission.area} className="border-t border-black/5">
+                    <td className="px-4 py-2.5 text-left">
+                      <span className="block font-medium text-brand-ink">{permission.area}</span>
+                      <span className="block text-[10px] text-slate-400">{permission.description}</span>
                     </td>
-                  ))}
-                </tr>
-              ))}
+                    {staffColumns.map((column) => {
+                      const isAllowed = allowed.includes(column.role);
+                      return (
+                        <td key={column.role} className="px-3 py-2.5">
+                          <span className={isAllowed ? 'font-bold text-emerald-600' : 'text-slate-300'}>
+                            {isAllowed ? 'Yes' : '—'}
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

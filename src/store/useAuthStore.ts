@@ -7,6 +7,8 @@ import { bootstrapData, resetDataToSeed, setSyncMode } from '@/lib/dataSync';
 export type Role =
   | 'SUPER_ADMIN'
   | 'ADMIN'
+  | 'ADMIN_PRIMARY'
+  | 'ADMIN_SECONDARY'
   | 'REGISTRAR'
   | 'TEACHER'
   | 'STUDENT'
@@ -26,12 +28,15 @@ export interface PortalUser {
   division: Division;
   phone?: string;
   title?: string;
+  avatarUrl?: string;
   linkedStudentIds?: string[];
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
-  SUPER_ADMIN: 'System Administrator',
+  SUPER_ADMIN: 'School Owner',
   ADMIN: 'School Administrator',
+  ADMIN_PRIMARY: 'Primary School Admin',
+  ADMIN_SECONDARY: 'Secondary School Admin',
   REGISTRAR: 'Registrar',
   TEACHER: 'Teacher',
   STUDENT: 'Student',
@@ -71,6 +76,90 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     },
   },
   {
+    email: 'primaryadmin@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-primary-admin',
+      name: 'Mrs. Chinedu Okafor',
+      email: 'primaryadmin@kingofkings.sch.ng',
+      role: 'ADMIN_PRIMARY',
+      roleLabel: ROLE_LABELS.ADMIN_PRIMARY,
+      division: 'NURSERY_PRIMARY',
+      title: 'Primary School Administrator',
+      phone: '+234 803 000 0008',
+    },
+  },
+  {
+    email: 'secondaryadmin@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-secondary-admin',
+      name: 'Mr. Adebola Adeyemi',
+      email: 'secondaryadmin@kingofkings.sch.ng',
+      role: 'ADMIN_SECONDARY',
+      roleLabel: ROLE_LABELS.ADMIN_SECONDARY,
+      division: 'HIGH_SCHOOL',
+      title: 'Secondary School Administrator',
+      phone: '+234 803 000 0009',
+    },
+  },
+  {
+    email: 'primaryteacher1@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-primary-teacher1',
+      name: 'Mrs. Funmi Adeyemi',
+      email: 'primaryteacher1@kingofkings.sch.ng',
+      role: 'TEACHER',
+      roleLabel: ROLE_LABELS.TEACHER,
+      division: 'NURSERY_PRIMARY',
+      title: 'Class Teacher',
+      phone: '+234 803 003 0011',
+    },
+  },
+  {
+    email: 'primaryteacher2@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-primary-teacher2',
+      name: 'Mr. Segun Olamide',
+      email: 'primaryteacher2@kingofkings.sch.ng',
+      role: 'TEACHER',
+      roleLabel: ROLE_LABELS.TEACHER,
+      division: 'NURSERY_PRIMARY',
+      title: 'Class Teacher',
+      phone: '+234 803 003 0012',
+    },
+  },
+  {
+    email: 'secondaryteacher1@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-secondary-teacher1',
+      name: 'Mrs. Chioma Nwosu',
+      email: 'secondaryteacher1@kingofkings.sch.ng',
+      role: 'TEACHER',
+      roleLabel: ROLE_LABELS.TEACHER,
+      division: 'HIGH_SCHOOL',
+      title: 'Head of Mathematics',
+      phone: '+234 803 003 0013',
+    },
+  },
+  {
+    email: 'secondaryteacher2@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-secondary-teacher2',
+      name: 'Mr. Emeka Okoro',
+      email: 'secondaryteacher2@kingofkings.sch.ng',
+      role: 'TEACHER',
+      roleLabel: ROLE_LABELS.TEACHER,
+      division: 'HIGH_SCHOOL',
+      title: 'Head of English',
+      phone: '+234 803 003 0014',
+    },
+  },
+  {
     email: 'registrar@kingofkings.sch.ng',
     password: 'kok1234',
     user: {
@@ -96,6 +185,34 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
       division: 'ALL',
       title: 'Bursar',
       phone: '+234 803 000 0003',
+    },
+  },
+  {
+    email: 'primaryaccountant@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-primary-accountant',
+      name: 'Mrs. Funmi Okafor',
+      email: 'primaryaccountant@kingofkings.sch.ng',
+      role: 'ACCOUNTANT',
+      roleLabel: ROLE_LABELS.ACCOUNTANT,
+      division: 'NURSERY_PRIMARY',
+      title: 'Primary Bursar',
+      phone: '+234 803 003 0015',
+    },
+  },
+  {
+    email: 'secondaryaccountant@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-secondary-accountant',
+      name: 'Mr. Kunle Adeyemi',
+      email: 'secondaryaccountant@kingofkings.sch.ng',
+      role: 'ACCOUNTANT',
+      roleLabel: ROLE_LABELS.ACCOUNTANT,
+      division: 'HIGH_SCHOOL',
+      title: 'Secondary Bursar',
+      phone: '+234 803 003 0016',
     },
   },
   {
@@ -177,6 +294,7 @@ type ProfileRow = {
   division: Division;
   title: string | null;
   phone: string | null;
+  avatar_url: string | null;
   linked_student_ids: string[] | null;
 };
 
@@ -190,6 +308,7 @@ function profileToUser(row: ProfileRow): PortalUser {
     division: row.division,
     phone: row.phone ?? undefined,
     title: row.title ?? undefined,
+    avatarUrl: row.avatar_url ?? undefined,
     linkedStudentIds: row.linked_student_ids ?? [],
   };
 }
@@ -197,7 +316,7 @@ function profileToUser(row: ProfileRow): PortalUser {
 /** Build a usable portal user from Supabase auth metadata when the profiles
  *  row is not readable yet (e.g. right after account creation). */
 function userFromAuthUser(authUser: User): PortalUser | null {
-  const meta = (authUser.user_metadata ?? {}) as Partial<PortalUser> & { role?: Role };
+  const meta = (authUser.user_metadata ?? {}) as Partial<PortalUser> & { role?: Role; avatarUrl?: string };
   if (!meta.role || !authUser.email) return null;
   return {
     id: authUser.id,
@@ -207,6 +326,7 @@ function userFromAuthUser(authUser: User): PortalUser | null {
     roleLabel: ROLE_LABELS[meta.role] ?? 'Portal User',
     division: meta.division ?? 'ALL',
     title: meta.title,
+    avatarUrl: meta.avatarUrl,
     phone: meta.phone,
     linkedStudentIds: meta.linkedStudentIds ?? [],
   };
@@ -300,7 +420,7 @@ export const useAuthStore = create<AuthState>()(
           void Promise.resolve(
             supabase
               .from('profiles')
-              .update({ name: next.name, title: next.title ?? null, phone: next.phone ?? null })
+              .update({ name: next.name, title: next.title ?? null, phone: next.phone ?? null, avatar_url: next.avatarUrl ?? null })
               .eq('id', next.id),
           ).then(({ error }) => {
             if (error) console.warn('[auth] profile update failed:', error.message);

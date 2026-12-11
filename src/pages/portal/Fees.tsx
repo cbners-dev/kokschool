@@ -14,6 +14,7 @@ import {
   type Student,
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
+import { canManage } from '@/lib/access';
 import { cn } from '@/lib/cn';
 
 export default function PortalFees() {
@@ -25,9 +26,10 @@ export default function PortalFees() {
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<Payment['method']>('Paystack');
   const [term, setTerm] = useState('First Term');
-
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
-  const canRecord = user?.role === 'ACCOUNTANT' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  const canRecord = canManage(user?.role, 'fees');
+
+
 
   const scoped = useMemo(() => {
     if (!user) return [];

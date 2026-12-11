@@ -9,6 +9,7 @@ import {
   type Student,
 } from '@/store/useDataStore';
 import { Badge, Panel, fieldClass } from '@/components/portal/ui';
+import { canManage as canManageFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
 
 export default function PortalAttendance() {
@@ -19,7 +20,7 @@ export default function PortalAttendance() {
   const [notice, setNotice] = useState('');
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
-  const canMark = user?.role === 'TEACHER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  const canMark = canManageFeature(user?.role, 'attendance');
 
   const scoped = useMemo(() => {
     if (!user) return [];

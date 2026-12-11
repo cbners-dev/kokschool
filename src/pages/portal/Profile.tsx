@@ -1,23 +1,33 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, Save, ShieldCheck, UserRound } from 'lucide-react';
+import { LogOut, Save, ShieldCheck, UserRound, Image } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import { useAuthStore, DIVISION_LABELS, ROLE_LABELS } from '@/store/useAuthStore';
 import { Panel, fieldClass, Field, Badge } from '@/components/portal/ui';
+import { motion, AnimatePresence } from 'framer-motion';
 
 export default function PortalProfile() {
   const { user, updateProfile, logout } = useAuthStore();
   const navigate = useNavigate();
   const [name, setName] = useState(user?.name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [saved, setSaved] = useState(false);
+  const [animate, setAnimate] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   if (!user) return null;
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile({ name: name.trim() || user.name, phone });
+    const avatarUrl = avatarFile ? URL.createObjectURL(avatarFile) : undefined;
+    updateProfile({ name: name.trim() || user.name, phone, avatarUrl });
     setSaved(true);
-    window.setTimeout(() => setSaved(false), 3000);
+    setAnimate(true);
+    window.setTimeout(() => {
+      setSaved(false);
+      setAnimate(false);
+    }, 3000);
   };
 
   const initials = user.name
@@ -50,6 +60,28 @@ export default function PortalProfile() {
             {user.title && <p className="mt-2 text-[11px] font-medium uppercase tracking-wider text-slate-400">{user.title}</p>}
           </div>
 
+          {/* Expanding success animation */}
+          {animate && (
+            <AnimatePresence>
+              <motion.div
+                key="success"
+                className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center"
+                style={{ opacity: 0.9 }}
+              >
+                <motion.div
+                  className="flex flex-col items-center justify-center"
+                  initial={{ scale: 0, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 1.2, opacity: 0 }}
+                  transition={{ duration: 0.6, ease: 'easeOut' }}
+                >
+                  <CheckCircle className="h-20 w-20 text-emerald-500" />
+                  <p className="mt-4 text-xl font-bold text-white">Profile updated successfully</p>
+                </motion.div>
+              </motion.div>
+            </AnimatePresence>
+          )}
+
           <div className="mt-6 space-y-2 border-t border-black/5 pt-4">
             <div className="flex items-center gap-2 text-[11px] text-slate-500">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Account secured with role-based access
@@ -81,6 +113,38 @@ export default function PortalProfile() {
             </Field>
             <Field label="Phone number">
               <input value={phone} onChange={(e) => setPhone(e.target.value)} className={fieldClass} />
+            </Field>
+            <Field label="Profile picture">
+              <div className="flex flex-col items-center space-y-2">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setAvatarFile(e.target?.files?.[0] ?? null)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="btn-secondary text-sm py-1.5 px-4 rounded-xl hover:bg-brand-cream/50 transition-colors"
+                >
+                  <Image className="h-4 w-4 mr-2" /> Upload picture
+                </button>
+                {avatarFile && (
+                  <img
+                    src={URL.createObjectURL(avatarFile)}
+                    alt="Preview"
+                    className="h-16 w-16 rounded-xl object-cover border border-black/5"
+                  />
+                )}
+                {!avatarFile && user.avatarUrl && (
+                  <img
+                    src={user.avatarUrl}
+                    alt="Current avatar"
+                    className="h-16 w-16 rounded-xl object-cover border border-black/5"
+                  />
+                )}
+              </div>
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Role">

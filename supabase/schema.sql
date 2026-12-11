@@ -26,6 +26,7 @@ create table if not exists public.profiles (
   division text not null default 'ALL' check (division in ('NURSERY_PRIMARY', 'HIGH_SCHOOL', 'ALL')),
   title text,
   phone text,
+  avatar_url text,
   linked_student_ids text[] not null default '{}',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -275,6 +276,15 @@ create policy documents_select on public.documents
     )
   );
 
+-- Public website content (news, events, gallery, testimonials, leadership and
+-- site settings) is readable by everyone, including signed-out visitors. All
+-- other collections stay private because this policy is the only one that
+-- includes the `anon` role.
+drop policy if exists documents_public_select on public.documents;
+create policy documents_public_select on public.documents
+  for select to anon, authenticated
+  using (collection = 'siteContent');
+
 drop policy if exists documents_insert on public.documents;
 create policy documents_insert on public.documents
   for insert to anon, authenticated
@@ -392,6 +402,7 @@ grant usage on schema public to anon, authenticated;
 grant select on public.profiles to authenticated;
 
 grant insert on public.documents to anon;
+grant select on public.documents to anon;
 grant select, insert, update, delete on public.documents to authenticated;
 
 -- Server-side tooling (service role) manages accounts and profiles.
@@ -497,7 +508,45 @@ grant execute on function public.documents_is_empty() to anon, authenticated;
 grant execute on function public.seed_documents(jsonb) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 9. Handy verification queries
+-- 9. Fee categories (managed by admins/accountants)
+-- ---------------------------------------------------------------------------
+-- Stores the fee categories shown in the Fees & Payments section.
+-- Each row represents one fee category with division-scoped pricing.
+-- Visible to authenticated users; writable by admins/accountants.
+-- Example data is seeded from the portal's demo dataset on first deploy.
+-- ---------------------------------------------------------------------------
+
+drop policy if exists fee_categories_select on public.documents;
+create policy fee_categories_select on public.documents
+  for select to authenticated
+  using (collection = 'feeCategories');
+
+drop policy if exists fee_categories_insert on public.documents;
+create policy fee_categories_insert on public.documents
+  for insert to authenticated
+  with check (
+    public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT'
+  );
+
+drop policy if exists fee_categories_update on public.documents;
+create policy fee_categories_update on public.documents
+  for update to authenticated
+  using (
+    public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT'
+  )
+  with check (
+    public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT'
+  );
+
+drop policy if exists fee_categories_delete on public.documents;
+create policy fee_categories_delete on public.documents
+  for delete to authenticated
+  using (
+    public.current_role() in ('SUPER_ADMIN', 'ADMIN') or public.current_role() = 'ACCOUNTANT'
+  );
+
+-- ---------------------------------------------------------------------------
+-- 11. Verification queries (unchanged)
 -- ---------------------------------------------------------------------------
 -- select collection, count(*) from public.documents group by collection order by 1;
 -- select * from public.profiles order by role;

@@ -3,7 +3,8 @@ import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
 import { Reveal } from '@/components/ui/Reveal';
 import { SectionHeading } from '@/components/ui/SectionHeading';
-import { leadership, whyChoose } from '@/data/school';
+import { whyChoose } from '@/data/school';
+import { useSiteContentStore } from '@/store/useSiteContentStore';
 
 const values = [
   { icon: 'Award', title: 'Excellence', body: 'We pursue high standards in learning, teaching and character — with effort and humility.' },
@@ -13,6 +14,7 @@ const values = [
 ];
 
 export default function AboutPage() {
+  const leadership = useSiteContentStore((s) => s.content.leadership).filter((item) => item.published);
   return (
     <>
       <PageHero

@@ -5,6 +5,7 @@ import App from './App';
 import './index.css';
 import { bootstrapAuthSession, useAuthStore } from '@/store/useAuthStore';
 import { bootstrapData, setSyncMode, startSyncWatcher } from '@/lib/dataSync';
+import { loadSiteContent } from '@/lib/siteContentSync';
 import { initTheme } from '@/store/useThemeStore';
 
 // Resolve light/dark before the first interaction (the inline <head> script
@@ -25,6 +26,7 @@ startSyncWatcher();
 const initialUser = useAuthStore.getState().user;
 if (initialUser?.id) void bootstrapData(initialUser.id);
 void bootstrapAuthSession();
+void loadSiteContent();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

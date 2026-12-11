@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award,
@@ -11,6 +11,7 @@ import {
   Church,
   ClipboardList,
   FileBarChart2,
+  Globe,
   LayoutDashboard,
   LibraryBig,
   ListChecks,
@@ -28,6 +29,8 @@ import {
   X,
   ExternalLink,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   WifiOff,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -61,6 +64,7 @@ const timetable: NavItem = { label: 'Timetable', to: '/portal/timetable', icon: 
 const announcements: NavItem = { label: 'Announcements', to: '/portal/announcements', icon: Megaphone };
 const messages: NavItem = { label: 'Enquiries', to: '/portal/messages', icon: MessageSquare };
 const team: NavItem = { label: 'Team & Roles', to: '/portal/team', icon: UserCog };
+const website: NavItem = { label: 'Website Content', to: '/portal/website', icon: Globe };
 const profile: NavItem = { label: 'My Profile', to: '/portal/profile', icon: Settings };
 const assignments: NavItem = { label: 'Assignments', to: '/portal/assignments', icon: ListChecks };
 const quizzes: NavItem = { label: 'Weekly Quiz', to: '/portal/quiz', icon: Timer };
@@ -91,6 +95,8 @@ function mobileTabsFor(role: Role): NavItem[] {
   switch (role) {
     case 'SUPER_ADMIN':
     case 'ADMIN':
+    case 'ADMIN_PRIMARY':
+    case 'ADMIN_SECONDARY':
       return [dashboard, admissions, students, fees];
     case 'REGISTRAR':
       return [dashboard, admissions, students, announcements];
@@ -112,13 +118,15 @@ function navFor(role: Role): NavGroup[] {
   switch (role) {
     case 'SUPER_ADMIN':
     case 'ADMIN':
+    case 'ADMIN_PRIMARY':
+    case 'ADMIN_SECONDARY':
       return [
         { label: 'Overview', items: [dashboard] },
         { label: 'School Operations', items: [admissions, students, fees] },
         { label: 'Academics', items: [assignments, quizzes, progress, lms, timetable, results, attendance, library] },
         { label: 'Engagement', items: [achievements, reading, tutor, competitions, kingdom] },
         { label: 'Communication', items: [announcements, messages] },
-        { label: 'Administration', items: [team, profile] },
+        { label: 'Administration', items: [website, team, profile] },
       ];
     case 'REGISTRAR':
       return [
@@ -175,6 +183,7 @@ function navFor(role: Role): NavGroup[] {
 
 export function PortalLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
@@ -234,7 +243,10 @@ export function PortalLayout() {
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col border-r border-white/5 bg-brand-ink text-white lg:flex">
+      <aside
+        className="fixed inset-y-0 left-0 z-40 w-[264px] flex-col border-r border-white/5 bg-brand-ink text-white lg:flex transition-transform duration-200"
+        style={{ transform: sidebarCollapsed ? 'translateX(-264px)' : 'translateX(0)' }}
+      >
         <SidebarBody groups={groups} user={user} onLogout={handleLogout} unread={unread} />
       </aside>
 
@@ -258,8 +270,10 @@ export function PortalLayout() {
         </div>
       )}
 
-      <div className="lg:pl-[264px]">
-        <Topbar onMenu={() => setMobileOpen(true)} noticeCount={noticeCount} />
+      <div className="lg:pl-0 flex flex-col lg:flex-row transition-colors"
+        style={{ paddingLeft: sidebarCollapsed ? '0' : '264px' }}
+      >
+        <Topbar onMenu={() => setMobileOpen(true)} noticeCount={noticeCount} setSidebarCollapsed={setSidebarCollapsed} sidebarCollapsed={sidebarCollapsed} />
         <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-8 lg:pt-8">
           {!online && (
             <div
@@ -479,6 +493,7 @@ const titleMap: Array<{ match: string; title: string; subtitle: string }> = [
   { match: '/portal/attendance', title: 'Attendance', subtitle: 'Daily attendance and punctuality' },
   { match: '/portal/announcements', title: 'Announcements', subtitle: 'School notices and updates' },
   { match: '/portal/messages', title: 'Enquiries', subtitle: 'Messages from the public website' },
+  { match: '/portal/website', title: 'Website Content', subtitle: 'News, events, gallery and site details' },
   { match: '/portal/team', title: 'Team & Roles', subtitle: 'Portal users and division access' },
   { match: '/portal/profile', title: 'My Profile', subtitle: 'Your account details' },
   { match: '/portal/assignments', title: 'Assignments', subtitle: 'Daily class work, submissions and feedback' },
@@ -492,7 +507,7 @@ const titleMap: Array<{ match: string; title: string; subtitle: string }> = [
   { match: '/portal', title: 'Dashboard', subtitle: 'A live overview of your school' },
 ];
 
-function Topbar({ onMenu, noticeCount }: { onMenu: () => void; noticeCount: number }) {
+function Topbar({ onMenu, noticeCount, setSidebarCollapsed, sidebarCollapsed }: { onMenu: () => void; noticeCount: number; setSidebarCollapsed: Dispatch<SetStateAction<boolean>>; sidebarCollapsed: boolean }) {
   const { user, logout } = useAuthStore();
   const location = useLocation();
   const navigate = useNavigate();
@@ -540,6 +555,17 @@ function Topbar({ onMenu, noticeCount }: { onMenu: () => void; noticeCount: numb
         </div>
 
         <ThemeToggle />
+
+        {/* Sidebar collapse button */}
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 text-slate-500 hover:text-brand-ink hover:border-brand-red/30 transition-colors lg:hidden"
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          <ChevronLeft className="h-5 w-5" />
+          {sidebarCollapsed ? <ChevronRight className="h-5 w-5" /> : null}
+        </button>
 
         <Link
           to="/portal/announcements"

@@ -13,6 +13,7 @@ import {
   type Student,
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
+import { canAccessFeature, canManage } from '@/lib/access';
 
 const classesByDivision: Record<DivisionKey, string[]> = {
   NURSERY_PRIMARY: ['Nursery 1', 'Nursery 2', 'Kindergarten', 'Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'],
@@ -62,8 +63,8 @@ export default function PortalStudents() {
       .sort((a, b) => a.surname.localeCompare(b.surname));
   }, [students, user, division, search]);
 
-  const canAdd = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN' || user?.role === 'REGISTRAR';
-  const showFees = user?.role !== 'TEACHER' && user?.role !== 'LIBRARIAN';
+  const canAdd = canManage(user?.role, 'students');
+  const showFees = canAccessFeature(user?.role, 'fees');
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,20 +221,22 @@ export default function PortalStudents() {
                 ))}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-black/5 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Fees billed</p>
-                <p className="mt-1 text-sm font-bold text-brand-ink">{naira(selected.feesTotal)}</p>
+            {showFees && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-black/5 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Fees billed</p>
+                  <p className="mt-1 text-sm font-bold text-brand-ink">{naira(selected.feesTotal)}</p>
+                </div>
+                <div className="rounded-xl border border-black/5 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Paid</p>
+                  <p className="mt-1 text-sm font-bold text-emerald-600">{naira(selected.feesPaid)}</p>
+                </div>
+                <div className="rounded-xl border border-black/5 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Balance</p>
+                  <p className="mt-1 text-sm font-bold text-brand-red">{naira(feeBalance(selected))}</p>
+                </div>
               </div>
-              <div className="rounded-xl border border-black/5 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Paid</p>
-                <p className="mt-1 text-sm font-bold text-emerald-600">{naira(selected.feesPaid)}</p>
-              </div>
-              <div className="rounded-xl border border-black/5 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Balance</p>
-                <p className="mt-1 text-sm font-bold text-brand-red">{naira(feeBalance(selected))}</p>
-              </div>
-            </div>
+            )}
 
             {selectedAttendance && (
               <div className="rounded-xl border border-black/5 p-4">
@@ -327,9 +330,11 @@ export default function PortalStudents() {
             <Field label="Date of birth">
               <input type="date" value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} className={fieldClass} />
             </Field>
-            <Field label="Annual fees (₦)" required>
-              <input type="number" value={form.feesTotal} onChange={(e) => setForm({ ...form, feesTotal: Number(e.target.value) })} className={fieldClass} />
-            </Field>
+            {showFees && (
+              <Field label="Annual fees (₦)" required>
+                <input type="number" value={form.feesTotal} onChange={(e) => setForm({ ...form, feesTotal: Number(e.target.value) })} className={fieldClass} />
+              </Field>
+            )}
             <Field label="Home address" className="sm:col-span-2">
               <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={fieldClass} />
             </Field>

@@ -6,6 +6,7 @@ import { Reveal } from '@/components/ui/Reveal';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { school } from '@/data/school';
 import { useDataStore } from '@/store/useDataStore';
+import { useSiteContentStore } from '@/store/useSiteContentStore';
 
 const departments = [
   { icon: 'GraduationCap', title: 'Admissions', email: 'admissions@kingofkings.sch.ng', detail: 'Applications, visits and enrolment' },
@@ -18,6 +19,15 @@ const empty = { name: '', email: '', phone: '', subject: '', message: '' };
 
 export default function ContactPage() {
   const submitEnquiry = useDataStore((s) => s.submitEnquiry);
+  const settings = useSiteContentStore((s) => s.content.settings);
+  const contact = {
+    ...school.contact,
+    phone: settings.phone,
+    email: settings.email,
+    admissionsEmail: settings.admissionsEmail,
+    address: settings.address,
+    hours: settings.hours,
+  };
   const [form, setForm] = useState(empty);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
@@ -43,7 +53,7 @@ export default function ContactPage() {
         crumb={[{ label: 'Contact' }]}
         accent="gold"
       >
-        <a href={`tel:${school.contact.phone.replace(/\s/g, '')}`} className="btn-gold">
+        <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="btn-gold">
           <Icon name="Phone" className="h-4 w-4" /> Call the school
         </a>
         <Link to="/admissions#apply" className="btn border border-white/25 bg-white/5 text-white hover:bg-white/10">
@@ -54,10 +64,10 @@ export default function ContactPage() {
       <section className="py-14 sm:py-20">
         <div className="container-site grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { icon: 'MapPin', title: 'Visit us', lines: [school.contact.address] },
-            { icon: 'Phone', title: 'Call us', lines: [school.contact.phone, school.contact.hours] },
-            { icon: 'Mail', title: 'Email us', lines: [school.contact.email, school.contact.admissionsEmail] },
-            { icon: 'Clock', title: 'Office hours', lines: [school.contact.hours, 'Saturday: by appointment'] },
+            { icon: 'MapPin', title: 'Visit us', lines: [contact.address] },
+            { icon: 'Phone', title: 'Call us', lines: [contact.phone, contact.hours] },
+            { icon: 'Mail', title: 'Email us', lines: [contact.email, contact.admissionsEmail] },
+            { icon: 'Clock', title: 'Office hours', lines: [contact.hours, 'Saturday: by appointment'] },
           ].map((c, i) => (
             <Reveal key={c.title} delay={i * 0.05}>
               <div className="card h-full p-6">
@@ -166,7 +176,7 @@ export default function ContactPage() {
                   </p>
                   <div className="mt-6 flex flex-wrap gap-3">
                     <Link to="/admissions#apply" className="btn-gold">Start an application</Link>
-                    <a href={`mailto:${school.contact.admissionsEmail}?subject=Campus%20tour%20request`} className="btn border border-white/20 bg-white/5 text-white hover:bg-white/10">
+                    <a href={`mailto:${contact.admissionsEmail}?subject=Campus%20tour%20request`} className="btn border border-white/20 bg-white/5 text-white hover:bg-white/10">
                       Request a tour
                     </a>
                   </div>
@@ -176,9 +186,9 @@ export default function ContactPage() {
                     <Icon name="MapPin" className="h-5 w-5" />
                     <p className="text-sm font-bold text-white">Main campus</p>
                   </div>
-                  <p className="mt-2 text-sm leading-6 text-white/70">{school.contact.address}</p>
+                  <p className="mt-2 text-sm leading-6 text-white/70">{contact.address}</p>
                   <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(school.contact.address)}`}
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contact.address)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-bold text-brand-gold hover:underline"

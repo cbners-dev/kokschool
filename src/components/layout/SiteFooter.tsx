@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Logo } from '@/components/brand/Logo';
 import { Icon } from '@/components/ui/Icon';
 import { school } from '@/data/school';
+import { useSiteContentStore } from '@/store/useSiteContentStore';
 
 const quickLinks = [
   { label: 'About Us', href: '/about' },
@@ -20,6 +21,15 @@ const portalLinks = [
 ];
 
 export function SiteFooter() {
+  const settings = useSiteContentStore((s) => s.content.settings);
+  const contact = {
+    ...school.contact,
+    phone: settings.phone,
+    email: settings.email,
+    admissionsEmail: settings.admissionsEmail,
+    address: settings.address,
+    hours: settings.hours,
+  };
   return (
     <footer className="relative overflow-hidden bg-brand-ink text-white">
       <div className="absolute inset-0 crest-grid opacity-40" />
@@ -98,23 +108,23 @@ export function SiteFooter() {
             <ul className="space-y-3 text-sm text-white/60">
               <li className="flex gap-2.5">
                 <Icon name="MapPin" className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" />
-                <span>{school.contact.address}</span>
+                <span>{contact.address}</span>
               </li>
               <li className="flex gap-2.5">
                 <Icon name="Phone" className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" />
-                <a href={`tel:${school.contact.phone.replace(/\s/g, '')}`} className="hover:text-brand-gold">
-                  {school.contact.phone}
+                <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="hover:text-brand-gold">
+                  {contact.phone}
                 </a>
               </li>
               <li className="flex gap-2.5">
                 <Icon name="Mail" className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" />
-                <a href={`mailto:${school.contact.email}`} className="hover:text-brand-gold">
-                  {school.contact.email}
+                <a href={`mailto:${contact.email}`} className="hover:text-brand-gold">
+                  {contact.email}
                 </a>
               </li>
               <li className="flex gap-2.5">
                 <Icon name="Clock" className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" />
-                <span>{school.contact.hours}</span>
+                <span>{contact.hours}</span>
               </li>
             </ul>
           </div>

@@ -4,29 +4,36 @@ import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
 import { Reveal } from '@/components/ui/Reveal';
 import { SectionHeading } from '@/components/ui/SectionHeading';
-import { galleryCategories } from '@/data/school';
+import { useSiteContentStore } from '@/store/useSiteContentStore';
 import { cn } from '@/lib/cn';
 
-const tiles = [
-  { category: 'School environment', icon: 'School', tone: 'dark' },
-  { category: 'Classrooms', icon: 'BookOpen', tone: 'gold' },
-  { category: 'Teaching & learning', icon: 'Microscope', tone: 'light' },
-  { category: 'Nursery & Kindergarten', icon: 'Sparkles', tone: 'red' },
-  { category: 'Primary school', icon: 'Palette', tone: 'light' },
-  { category: 'High school', icon: 'GraduationCap', tone: 'dark' },
-  { category: 'Sports', icon: 'Trophy', tone: 'red' },
-  { category: 'Cultural activities', icon: 'Music', tone: 'gold' },
-  { category: 'Excursions', icon: 'Bus', tone: 'light' },
-  { category: 'Graduation', icon: 'Award', tone: 'dark' },
-  { category: 'Awards & achievements', icon: 'Trophy', tone: 'gold' },
-  { category: 'Special events', icon: 'Calendar', tone: 'light' },
-];
+const iconsByCategory: Record<string, string> = {
+  'School environment': 'School',
+  Classrooms: 'BookOpen',
+  'Teaching & learning': 'Microscope',
+  'Nursery & Kindergarten': 'Sparkles',
+  'Primary school': 'Palette',
+  'High school': 'GraduationCap',
+  Sports: 'Trophy',
+  'Cultural activities': 'Music',
+  Excursions: 'Bus',
+  Graduation: 'Award',
+  'Awards & achievements': 'Trophy',
+  'Special events': 'Calendar',
+};
+
+const tones = ['dark', 'gold', 'light', 'red'] as const;
 
 export default function GalleryPage() {
+  const published = useSiteContentStore((s) => s.content.gallery).filter((item) => item.published);
+  const categories = useMemo(
+    () => Array.from(new Set(published.map((item) => item.category))),
+    [published],
+  );
   const [active, setActive] = useState<string>('All');
   const filtered = useMemo(
-    () => (active === 'All' ? tiles : tiles.filter((t) => t.category === active)),
-    [active],
+    () => (active === 'All' ? published : published.filter((item) => item.category === active)),
+    [active, published],
   );
 
   return (
@@ -57,7 +64,7 @@ export default function GalleryPage() {
           </Reveal>
 
           <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto pb-2">
-            {['All', ...galleryCategories].map((c) => (
+            {['All', ...categories].map((c) => (
               <button
                 key={c}
                 type="button"
@@ -75,36 +82,69 @@ export default function GalleryPage() {
           </div>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((t, i) => (
-              <Reveal key={t.category} delay={(i % 6) * 0.04}>
-                <button
-                  type="button"
-                  className={cn(
-                    'group relative flex aspect-[4/3] w-full flex-col justify-end overflow-hidden rounded-2xl p-6 text-left transition-transform duration-300 hover:-translate-y-1',
-                    t.tone === 'dark' && 'bg-brand-ink text-white',
-                    t.tone === 'gold' && 'bg-brand-gold text-brand-ink',
-                    t.tone === 'red' && 'bg-brand-red text-white',
-                    t.tone === 'light' && 'border border-black/5 bg-brand-cream text-brand-ink',
-                  )}
-                >
-                  <div className="absolute inset-0 crest-grid opacity-30" />
-                  <div className={cn('absolute -right-8 -top-8 h-32 w-32 rounded-full blur-xl', t.tone === 'dark' ? 'bg-brand-red/25' : 'bg-black/5')} />
-                  <Icon
-                    name={t.icon}
-                    className={cn('relative mb-3 h-8 w-8', t.tone === 'dark' || t.tone === 'red' ? 'text-brand-gold' : 'text-brand-red')}
-                  />
-                  <span className="relative text-sm font-bold">{t.category}</span>
-                  <span className="relative mt-1 text-[11px] font-medium uppercase tracking-wider opacity-60">
-                    Photo & video gallery
-                  </span>
-                </button>
-              </Reveal>
-            ))}
+            {filtered.map((t, i) => {
+              const tone = tones[i % tones.length];
+              const icon = iconsByCategory[t.category] ?? 'Sparkles';
+              return (
+                <Reveal key={t.id} delay={(i % 6) * 0.04}>
+                  <button
+                    type="button"
+                    className={cn(
+                      'group relative flex aspect-[4/3] w-full flex-col justify-end overflow-hidden rounded-2xl p-6 text-left transition-transform duration-300 hover:-translate-y-1',
+                      !t.imageUrl && tone === 'dark' && 'bg-brand-ink text-white',
+                      !t.imageUrl && tone === 'gold' && 'bg-brand-gold text-brand-ink',
+                      !t.imageUrl && tone === 'red' && 'bg-brand-red text-white',
+                      !t.imageUrl && tone === 'light' && 'border border-black/5 bg-brand-cream text-brand-ink',
+                      t.imageUrl && 'bg-brand-ink text-white',
+                    )}
+                  >
+                    {t.imageUrl ? (
+                      <>
+                        <img
+                          src={t.imageUrl}
+                          alt={t.title}
+                          loading="lazy"
+                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                      </>
+                    ) : (
+                      <>
+                        <div className="absolute inset-0 crest-grid opacity-30" />
+                        <div
+                          className={cn(
+                            'absolute -right-8 -top-8 h-32 w-32 rounded-full blur-xl',
+                            tone === 'dark' ? 'bg-brand-red/25' : 'bg-black/5',
+                          )}
+                        />
+                      </>
+                    )}
+                    <Icon
+                      name={icon}
+                      className={cn(
+                        'relative mb-3 h-8 w-8',
+                        t.imageUrl || tone === 'dark' || tone === 'red' ? 'text-brand-gold' : 'text-brand-red',
+                      )}
+                    />
+                    <span className="relative text-sm font-bold">{t.title || t.category}</span>
+                    <span className="relative mt-1 text-[11px] font-medium uppercase tracking-wider opacity-70">
+                      {t.caption || 'Photo & video gallery'}
+                    </span>
+                  </button>
+                </Reveal>
+              );
+            })}
           </div>
 
+          {filtered.length === 0 && (
+            <p className="mt-8 rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">
+              No gallery items are published for this category yet.
+            </p>
+          )}
+
           <p className="mt-8 rounded-xl bg-slate-50 p-4 text-center text-xs leading-5 text-slate-500">
-            Gallery media will be managed from the school administration dashboard. All images of pupils are published
-            only with appropriate parental consent.
+            Gallery media is managed from the school administration portal, Website Content. All images of pupils are
+            published only with appropriate parental consent.
           </p>
         </div>
       </section>

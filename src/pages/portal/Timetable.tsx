@@ -11,6 +11,7 @@ import {
   type Weekday,
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
+import { canManage as canManageFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
 
 const DAYS: Weekday[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
@@ -39,7 +40,7 @@ export default function PortalTimetable() {
   const [form, setForm] = useState(emptySlot);
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
-  const canManage = user?.role === 'TEACHER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  const canManage = canManageFeature(user?.role, 'timetable');
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];

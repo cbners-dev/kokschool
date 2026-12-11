@@ -5,12 +5,10 @@ import { SectionHeading } from '@/components/ui/SectionHeading';
 import { cn } from '@/lib/cn';
 import {
   divisions,
-  events,
-  news,
   stats,
-  testimonials,
   whyChoose,
 } from '@/data/school';
+import { useSiteContentStore } from '@/store/useSiteContentStore';
 
 const journey = [
   { label: 'Nursery', detail: 'Play, discovery & early literacy', icon: 'Sparkles' },
@@ -36,6 +34,7 @@ export default function HomePage() {
 }
 
 function Hero() {
+  const settings = useSiteContentStore((s) => s.content.settings);
   return (
     <section className="relative overflow-hidden bg-white">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_10%,rgba(254,209,4,0.18),transparent_45%),radial-gradient(circle_at_10%_90%,rgba(238,1,1,0.08),transparent_45%)]" />
@@ -43,12 +42,12 @@ function Hero() {
         <div className="animate-fade-up">
           <span className="section-eyebrow">
             <span className="h-1.5 w-1.5 rounded-full bg-brand-red" />
-            King of Kings International City Schools
+            {settings.heroEyebrow}
           </span>
           <h1 className="heading-display mt-6 text-4xl leading-[1.05] text-balance sm:text-5xl lg:text-[3.6rem]">
-            A world-class education,
+            {settings.heroTitle}
             <span className="relative ml-2 inline-block text-brand-red">
-              rooted in character.
+              {settings.heroAccent}
               <svg
                 className="absolute -bottom-2 left-0 h-3 w-full text-brand-gold"
                 viewBox="0 0 200 12"
@@ -60,9 +59,7 @@ function Hero() {
             </span>
           </h1>
           <p className="mt-6 max-w-xl text-[15px] leading-8 text-slate-600 sm:text-base">
-            Two connected schools — <strong className="font-semibold text-brand-ink">Nursery & Primary</strong> and the{' '}
-            <strong className="font-semibold text-brand-ink">International High School</strong> — where every child is
-            known, challenged and supported to become their very best.
+            {settings.heroSubtitle}
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link to="/admissions#apply" className="btn-primary">
@@ -111,14 +108,14 @@ function Hero() {
               </p>
               <div className="mt-6 h-px w-16 bg-white/15" />
               <p className="mt-5 max-w-[16rem] text-xs leading-6 text-white/60">
-                Excellence • Character • Service
+                {settings.motto}
               </p>
             </div>
           </div>
 
           <div className="absolute -left-4 top-8 hidden rounded-xl border border-black/5 bg-white px-3.5 py-2.5 shadow-lg sm:block">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Admissions</p>
-            <p className="text-sm font-bold text-emerald-600">Now Open</p>
+            <p className="text-sm font-bold text-emerald-600">{settings.admissionsOpen ? 'Now Open' : 'Enquiries welcome'}</p>
           </div>
           <div className="absolute -right-3 bottom-10 hidden rounded-xl border border-black/5 bg-white px-3.5 py-2.5 shadow-lg sm:block">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Divisions</p>
@@ -358,6 +355,13 @@ function LifeAtSchool() {
 }
 
 function NewsAndEvents() {
+  const { news, events } = useSiteContentStore((s) => s.content);
+  const publishedNews = news
+    .filter((item) => item.published)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const publishedEvents = events
+    .filter((item) => item.published)
+    .sort((a, b) => a.date.localeCompare(b.date));
   return (
     <section className="bg-slate-50 py-16 sm:py-24">
       <div className="container-site">
@@ -375,7 +379,7 @@ function NewsAndEvents() {
               </Reveal>
             </div>
             <div className="mt-8 space-y-4">
-              {news.slice(0, 3).map((item, i) => (
+              {publishedNews.slice(0, 3).map((item, i) => (
                 <Reveal key={item.slug} delay={i * 0.06}>
                   <Link to="/news" className="card group flex gap-4 p-4 transition-all hover:-translate-y-0.5 hover:shadow-lg sm:p-5">
                     <div className="hidden h-20 w-24 shrink-0 items-center justify-center rounded-xl bg-brand-ink text-brand-gold sm:flex">
@@ -408,7 +412,7 @@ function NewsAndEvents() {
                   <Icon name="Calendar" className="h-5 w-5 text-brand-gold" />
                 </div>
                 <div className="mt-5 space-y-4">
-                  {events.slice(0, 4).map((ev) => {
+                  {publishedEvents.slice(0, 4).map((ev) => {
                     const d = new Date(ev.date);
                     return (
                       <div key={ev.title} className="flex gap-4 border-b border-white/10 pb-4 last:border-0 last:pb-0">
@@ -441,6 +445,7 @@ function NewsAndEvents() {
 }
 
 function Testimonials() {
+  const testimonials = useSiteContentStore((s) => s.content.testimonials).filter((item) => item.published);
   return (
     <section className="py-16 sm:py-24">
       <div className="container-site">
@@ -476,6 +481,7 @@ function Testimonials() {
 }
 
 function FinalCTA() {
+  const settings = useSiteContentStore((s) => s.content.settings);
   return (
     <section className="pb-20">
       <div className="container-site">
@@ -485,7 +491,7 @@ function FinalCTA() {
             <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-brand-gold/30 blur-3xl" />
             <div className="relative mx-auto max-w-2xl">
               <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-brand-gold">
-                Admissions open
+                {settings.admissionsOpen ? 'Admissions open' : 'Admissions enquiries'}
               </span>
               <h2 className="heading-display mt-5 text-3xl leading-tight text-white sm:text-4xl">
                 Give your child a place to grow

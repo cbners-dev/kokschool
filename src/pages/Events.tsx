@@ -3,9 +3,13 @@ import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
 import { Reveal } from '@/components/ui/Reveal';
 import { SectionHeading } from '@/components/ui/SectionHeading';
-import { events } from '@/data/school';
+import { useSiteContentStore } from '@/store/useSiteContentStore';
 
 export default function EventsPage() {
+  const events = useSiteContentStore((s) => s.content.events)
+    .filter((item) => item.published)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
   return (
     <>
       <PageHero
@@ -34,7 +38,7 @@ export default function EventsPage() {
             {events.map((ev, i) => {
               const d = new Date(ev.date);
               return (
-                <Reveal key={ev.title} delay={i * 0.05}>
+                <Reveal key={ev.id} delay={i * 0.05}>
                   <article className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
                     <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl bg-brand-ink text-white">
                       <span className="text-2xl font-extrabold leading-none text-brand-gold">{d.getDate()}</span>
@@ -62,6 +66,11 @@ export default function EventsPage() {
                 </Reveal>
               );
             })}
+            {events.length === 0 && (
+              <p className="rounded-2xl bg-brand-cream p-6 text-center text-sm text-slate-600">
+                No events are published right now. Please check back soon.
+              </p>
+            )}
           </div>
 
           <div className="mt-10 rounded-2xl bg-brand-cream p-6 text-center">

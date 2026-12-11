@@ -5,6 +5,7 @@ import { Icon } from '@/components/ui/Icon';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { cn } from '@/lib/cn';
 import { school } from '@/data/school';
+import { useSiteContentStore } from '@/store/useSiteContentStore';
 
 const primaryLinks = [
   { label: 'Home', href: '/' },
@@ -21,6 +22,15 @@ const divisionLinks = [
 ];
 
 export function SiteHeader() {
+  const settings = useSiteContentStore((s) => s.content.settings);
+  const contact = {
+    ...school.contact,
+    phone: settings.phone,
+    email: settings.email,
+    admissionsEmail: settings.admissionsEmail,
+    address: settings.address,
+    hours: settings.hours,
+  };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [schoolsOpen, setSchoolsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -54,19 +64,19 @@ export function SiteHeader() {
       <div className="hidden bg-brand-ink text-white/80 md:block">
         <div className="container-site flex h-9 items-center justify-between text-[11px] font-medium">
           <div className="flex items-center gap-5">
-            <a href={`tel:${school.contact.phone.replace(/\s/g, '')}`} className="flex items-center gap-1.5 hover:text-brand-gold">
+            <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className="flex items-center gap-1.5 hover:text-brand-gold">
               <Icon name="Phone" className="h-3.5 w-3.5 text-brand-gold" />
-              {school.contact.phone}
+              {contact.phone}
             </a>
-            <a href={`mailto:${school.contact.email}`} className="flex items-center gap-1.5 hover:text-brand-gold">
+            <a href={`mailto:${contact.email}`} className="flex items-center gap-1.5 hover:text-brand-gold">
               <Icon name="Mail" className="h-3.5 w-3.5 text-brand-gold" />
-              {school.contact.email}
+              {contact.email}
             </a>
           </div>
           <div className="flex items-center gap-5">
             <span className="flex items-center gap-1.5">
               <Icon name="Clock" className="h-3.5 w-3.5 text-brand-gold" />
-              {school.contact.hours}
+              {contact.hours}
             </span>
             <Link to="/portal/login" className="flex items-center gap-1.5 font-semibold text-brand-gold hover:text-white">
               <Icon name="ShieldCheck" className="h-3.5 w-3.5" />
@@ -196,18 +206,18 @@ export function SiteHeader() {
 
               <div className="mt-2 grid gap-2 rounded-xl border border-black/5 p-3 sm:grid-cols-2">
                 <a
-                  href={`tel:${school.contact.phone.replace(/\s/g, '')}`}
+                  href={`tel:${contact.phone.replace(/\s/g, '')}`}
                   className="flex items-center gap-2 text-[12px] font-semibold text-slate-600"
                 >
                   <Icon name="Phone" className="h-4 w-4 text-brand-red" />
-                  {school.contact.phone}
+                  {contact.phone}
                 </a>
                 <a
-                  href={`mailto:${school.contact.email}`}
+                  href={`mailto:${contact.email}`}
                   className="flex items-center gap-2 break-all text-[12px] font-semibold text-slate-600"
                 >
                   <Icon name="Mail" className="h-4 w-4 shrink-0 text-brand-red" />
-                  {school.contact.email}
+                  {contact.email}
                 </a>
               </div>
             </div>

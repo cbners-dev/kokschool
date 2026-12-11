@@ -236,6 +236,19 @@ export interface PointsConfig {
   allAssignments: number;
 }
 
+export type FeeCategoryType = 'tuition' | 'exam' | 'library' | 'activity' | 'boarding' | 'other';
+
+export interface FeeCategory {
+  id: string;
+  name: string;
+  type: FeeCategoryType;
+  division?: DivisionKey;
+  className?: string;
+  amount: number;
+  isActive: boolean;
+  description?: string;
+}
+
 export interface Competition {
   id: string;
   title: string;
@@ -432,6 +445,7 @@ interface DataState {
   pointsConfig: PointsConfig;
   competitions: Competition[];
   competitionScores: CompetitionScore[];
+  feeCategories: FeeCategory[];
   devotionals: Devotional[];
   characterChallenges: CharacterChallenge[];
   characterEntries: CharacterEntry[];
@@ -902,6 +916,19 @@ const seedPayments: Payment[] = [
   { id: 'pay-6', studentId: 'kok-1008', studentName: 'Khalid Ibrahim', amount: 200000, method: 'Bank Transfer', reference: 'TRF-551230', term: 'First Term', date: '2026-09-25' },
   { id: 'pay-7', studentId: 'kok-1005', studentName: 'Halima Bello', amount: 150000, method: 'Cash', reference: 'CSH-003210', term: 'First Term', date: '2026-09-30' },
   { id: 'pay-8', studentId: 'kok-1011', studentName: 'Rukayat Yusuf', amount: 250000, method: 'Paystack', reference: 'PSK-891004', term: 'First Term', date: '2026-09-27' },
+];
+
+const seedFeeCategories: FeeCategory[] = [
+  { id: 'fc-1', name: 'Tuition Fee', type: 'tuition', division: 'NURSERY_PRIMARY', amount: 250000, isActive: true, description: 'Annual tuition fee for Nursery & Primary division' },
+  { id: 'fc-2', name: 'Tuition Fee', type: 'tuition', division: 'HIGH_SCHOOL', amount: 450000, isActive: true, description: 'Annual tuition fee for High School division' },
+  { id: 'fc-3', name: 'Exam Fee', type: 'exam', division: 'NURSERY_PRIMARY', amount: 15000, isActive: true, description: 'Termly examination administration fee' },
+  { id: 'fc-4', name: 'Exam Fee', type: 'exam', division: 'HIGH_SCHOOL', amount: 25000, isActive: true, description: 'Termly examination administration fee' },
+  { id: 'fc-5', name: 'Library Fee', type: 'library', division: 'NURSERY_PRIMARY', amount: 10000, isActive: true, description: 'Library usage and resource fee' },
+  { id: 'fc-6', name: 'Library Fee', type: 'library', division: 'HIGH_SCHOOL', amount: 20000, isActive: true, description: 'Library usage and resource fee' },
+  { id: 'fc-7', name: 'Activity Fee', type: 'activity', division: 'NURSERY_PRIMARY', amount: 5000, isActive: true, description: 'Co-curricular and activity fee' },
+  { id: 'fc-8', name: 'Activity Fee', type: 'activity', division: 'HIGH_SCHOOL', amount: 10000, isActive: true, description: 'Co-curricular and activity fee' },
+  { id: 'fc-9', name: 'Boarding Fee', type: 'boarding', division: 'HIGH_SCHOOL', amount: 300000, isActive: true, description: 'Optional boarding facility fee' },
+  { id: 'fc-10', name: 'Development Levy', type: 'other', amount: 50000, isActive: true, description: 'Annual development and infrastructure levy' },
 ];
 
 const seedAnnouncements: Announcement[] = [
@@ -2219,6 +2246,7 @@ export const SEED_COLLECTIONS = {
   characterChallenges: seedCharacterChallenges,
   characterEntries: seedCharacterEntries,
   characterNominations: seedCharacterNominations,
+  feeCategories: seedFeeCategories,
 } as const;
 
 export const SEED_SETTINGS = {
@@ -2233,6 +2261,7 @@ export const useDataStore = create<DataState>()(
       applications: seedApplications,
       payments: seedPayments,
       announcements: seedAnnouncements,
+      feeCategories: seedFeeCategories,
       resources: seedResources,
       results: seedResults,
       attendance: seedAttendance,

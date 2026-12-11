@@ -25,6 +25,7 @@ import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components
 import { QuestionBuilder, QuestionPlayer } from '@/components/portal/Learning';
 import { blankQuestion } from '@/lib/questions';
 import { formatDate } from '@/lib/engagement';
+import { canManage as canManageFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
 
 const categories: ReadingCategory[] = [
@@ -81,11 +82,7 @@ export default function PortalReading() {
   const [questions, setQuestions] = useState([blankQuestion('Multiple choice')]);
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
-  const canManage =
-    user?.role === 'LIBRARIAN' ||
-    user?.role === 'TEACHER' ||
-    user?.role === 'ADMIN' ||
-    user?.role === 'SUPER_ADMIN';
+  const canManage = canManageFeature(user?.role, 'reading');
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];
