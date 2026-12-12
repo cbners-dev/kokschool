@@ -1,4 +1,4 @@
-import type { Role } from '@/store/useAuthStore';
+﻿import type { Role } from '@/store/useAuthStore';
 
 /**
  * Single source of truth for who can see which portal feature.
@@ -33,11 +33,12 @@ export const FEATURES = [
   'competitions',
   'kingdom',
   'progress',
+  'payment-settings',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];
 
-const ADMIN_FEATURES: Feature[] = [...FEATURES, 'fee-categories'];
+const ADMIN_FEATURES: Feature[] = [...FEATURES.filter((f) => f !== 'payment-settings'), 'fee-categories'];
 
 const REGISTRAR_FEATURES: Feature[] = [
   'dashboard',
@@ -110,8 +111,10 @@ const PARENT_FEATURES: Feature[] = [
 /** Students get the learning experience but fee balances belong to the parent. */
 const STUDENT_FEATURES: Feature[] = PARENT_FEATURES.filter((feature) => feature !== 'fees');
 
+const SUPER_ADMIN_FEATURES: Feature[] = [...ADMIN_FEATURES, 'payment-settings'];
+
 export const ROLE_FEATURES: Record<Role, Feature[]> = {
-  SUPER_ADMIN: ADMIN_FEATURES,
+  SUPER_ADMIN: SUPER_ADMIN_FEATURES,
   ADMIN: ADMIN_FEATURES,
   ADMIN_PRIMARY: ADMIN_FEATURES,
   ADMIN_SECONDARY: ADMIN_FEATURES,
@@ -158,6 +161,7 @@ export function isStaffRole(role: Role | undefined): boolean {
 /** Staff capability checks used to show or hide write actions in the UI. */
 export function canManage(role: Role | undefined, area: Feature): boolean {
   if (!role) return false;
+  if (area === 'payment-settings') return role === 'SUPER_ADMIN';
   if (isAdminRole(role)) return true;
   switch (area) {
     case 'admissions':
@@ -255,3 +259,4 @@ export const STAFF_PERMISSION_ROWS: Array<{
     allowed: rolesFor('team'),
   },
 ];
+

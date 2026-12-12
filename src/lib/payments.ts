@@ -1,4 +1,4 @@
-export type PaystackMethod = 'Paystack';
+﻿export type PaystackMethod = 'Paystack';
 
 declare global {
   interface Window {
@@ -11,12 +11,30 @@ declare global {
 const PAYSTACK_SCRIPT = 'https://js.paystack.co/v1/inline.js';
 let loading: Promise<boolean> | null = null;
 
-export function getPaystackPublicKey(): string {
+export function getPaystackPublicKeyFromEnv(): string {
   return (import.meta.env.VITE_PAYSTACK_PUBLIC_KEY ?? '').trim();
 }
 
-export function isPaystackConfigured(): boolean {
-  return getPaystackPublicKey().length > 0;
+export function resolvePaystackPublicKey(config?: {
+  mode?: 'test' | 'live';
+  testPublicKey?: string;
+  livePublicKey?: string;
+  enabled?: boolean;
+} | null): string {
+  const mode = config?.mode === 'live' ? 'live' : 'test';
+  const fromConfig = (mode === 'live' ? config?.livePublicKey : config?.testPublicKey)?.trim() ?? '';
+  if (fromConfig) return config?.enabled === false ? '' : fromConfig;
+  // Fall back to env public key when no managed key is configured.
+  return getPaystackPublicKeyFromEnv();
+}
+
+export function isPaystackConfigured(config?: {
+  mode?: 'test' | 'live';
+  testPublicKey?: string;
+  livePublicKey?: string;
+  enabled?: boolean;
+} | null): boolean {
+  return resolvePaystackPublicKey(config).length > 0;
 }
 
 export function loadPaystack(): Promise<boolean> {
@@ -61,9 +79,9 @@ export function makePaymentReference(prefix = 'KOK'): string {
 }
 
 export async function startPaystackCheckout(
-  input: PaystackCheckoutInput,
+  input: PaystackCheckoutInput & { publicKey?: string },
 ): Promise<PaystackCheckoutResult> {
-  const key = getPaystackPublicKey();
+  const key = (input.publicKey ?? getPaystackPublicKeyFromEnv()).trim();
   if (!key) return { status: 'error', message: 'Online payments are not configured yet.' };
 
   const ready = await loadPaystack();
@@ -103,3 +121,4 @@ export async function startPaystackCheckout(
     }
   });
 }
+

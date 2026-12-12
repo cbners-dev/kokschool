@@ -316,26 +316,26 @@ Redeploy after editing the function with `npx supabase functions deploy tutor --
 
 ## Payments
 
-Families pay from `/portal/fees` with Paystack. The browser only uses the public key; after checkout the app calls the
-`verify-payment` Edge Function, which verifies the transaction with Paystack using `PAYSTACK_SECRET_KEY`, confirms the
-signed-in user may pay for that linked student, records the payment idempotently by reference, and recalculates the
-student balance from recorded payments. Staff (admin/accountant roles) record confirmed offline/cash/POS/transfer
-payments directly.
+Families pay from `/portal/fees` with Paystack. The browser uses the active Paystack public key; after checkout the
+app calls the `verify-payment` Edge Function, which verifies the transaction with Paystack using the server-side
+secret key, confirms the signed-in user may pay for that linked student, records the payment idempotently by
+reference, and recalculates the student balance from recorded payments. Staff (admin/accountant roles) record
+confirmed offline/cash/POS/transfer payments directly.
 
-Set the keys (never commit them):
+### Super Admin payment settings (recommended)
+
+Super Admins manage keys in `/portal/payment-settings` (stored in Supabase): choose **Test** or **Live** mode, set the
+public keys, and save the secret keys. Secret keys are written through the `payment-config` Edge Function (service
+role) and are never exposed to the browser; `verify-payment` reads the active mode's secret server-side.
 
 ```powershell
-# Frontend (Vercel env / .env.local) — public key only
-VITE_PAYSTACK_PUBLIC_KEY=pk_test_...
-
-# Supabase Edge Function secret — secret key stays server-side
-$env:SUPABASE_ACCESS_TOKEN="sbp_..."
-npx supabase secrets set PAYSTACK_SECRET_KEY="sk_test_..." --project-ref <project-ref>
+npx supabase functions deploy verify-payment --project-ref <project-ref> --yes
+npx supabase functions deploy payment-config --project-ref <project-ref> --yes
 ```
 
-Redeploy after edits with `npx supabase functions deploy verify-payment --project-ref <project-ref> --yes`. Until the
-keys are set, the portal shows a clear “not configured / contact school office” message instead of recording an
-unverified payment.
+Fallback (optional): you can still set `VITE_PAYSTACK_PUBLIC_KEY` in the frontend and `PAYSTACK_SECRET_KEY` as a
+Supabase secret; managed portal settings take precedence when configured. Until keys are configured, the portal shows a
+clear ?not configured / contact school office? message instead of recording an unverified payment.
 
 ## Day / night mode
 

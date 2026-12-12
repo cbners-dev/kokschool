@@ -127,6 +127,7 @@ function applyRows(rows: Row[]) {
   }
   if (settings.has('pointsConfig')) patch.pointsConfig = settings.get('pointsConfig');
   if (settings.has('engagementSettings')) patch.engagementSettings = settings.get('engagementSettings');
+  if (settings.has('paymentPublicConfig')) patch.paymentPublicConfig = settings.get('paymentPublicConfig');
 
   suppress = true;
   useDataStore.setState(patch as unknown as Partial<DataState>);
@@ -205,6 +206,7 @@ export function resetDataToSeed() {
   for (const key of COLLECTION_KEYS) patch[key] = clone(SEED_COLLECTIONS[key]);
   patch.pointsConfig = clone(SEED_SETTINGS.pointsConfig);
   patch.engagementSettings = clone(SEED_SETTINGS.engagementSettings);
+  patch.paymentPublicConfig = clone(SEED_SETTINGS.paymentPublicConfig);
 
   suppress = true;
   useDataStore.setState(patch as unknown as Partial<DataState>);
@@ -321,6 +323,9 @@ function handleChange(state: DataState, prev: DataState) {
     if (state.pointsConfig !== prev.pointsConfig) enqueue(settingsRow('pointsConfig', state.pointsConfig));
     if (state.engagementSettings !== prev.engagementSettings) {
       enqueue(settingsRow('engagementSettings', state.engagementSettings));
+    }
+    if (state.paymentPublicConfig !== prev.paymentPublicConfig) {
+      enqueue(settingsRow('paymentPublicConfig', state.paymentPublicConfig));
     }
   }
 }

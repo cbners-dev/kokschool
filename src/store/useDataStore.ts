@@ -320,6 +320,16 @@ export interface EngagementSettings {
   kingdomBuilders: string;
 }
 
+export type PaymentGatewayMode = 'test' | 'live';
+
+export interface PaymentPublicConfig {
+  provider: 'paystack';
+  mode: PaymentGatewayMode;
+  testPublicKey: string;
+  livePublicKey: string;
+  enabled: boolean;
+}
+
 export interface AdmissionApplication {
   id: string;
   reference: string;
@@ -453,6 +463,8 @@ interface DataState {
   characterEntries: CharacterEntry[];
   characterNominations: CharacterNomination[];
   engagementSettings: EngagementSettings;
+  paymentPublicConfig: PaymentPublicConfig;
+  setPaymentPublicConfig: (config: PaymentPublicConfig) => void;
   submitApplication: (
     data: Omit<AdmissionApplication, 'id' | 'reference' | 'status' | 'submittedAt'> & {
       reference?: string;
@@ -2263,9 +2275,18 @@ export const SEED_COLLECTIONS = {
   feeCategories: seedFeeCategories,
 } as const;
 
+export const seedPaymentPublicConfig: PaymentPublicConfig = {
+  provider: 'paystack',
+  mode: 'test',
+  testPublicKey: '',
+  livePublicKey: '',
+  enabled: false,
+};
+
 export const SEED_SETTINGS = {
   pointsConfig: seedPointsConfig,
   engagementSettings: seedEngagementSettings,
+  paymentPublicConfig: seedPaymentPublicConfig,
 } as const;
 
 export const useDataStore = create<DataState>()(
@@ -2300,6 +2321,8 @@ export const useDataStore = create<DataState>()(
       characterEntries: seedCharacterEntries,
       characterNominations: seedCharacterNominations,
       engagementSettings: seedEngagementSettings,
+      paymentPublicConfig: seedPaymentPublicConfig,
+      setPaymentPublicConfig: (config) => set({ paymentPublicConfig: config }),
       enquiries: seedEnquiries,
       submitApplication: (data) => {
         const reference =

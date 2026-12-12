@@ -26,6 +26,7 @@ import {
   UserCog,
   Users,
   Wallet,
+  CreditCard,
   X,
   ExternalLink,
   ChevronDown,
@@ -62,6 +63,7 @@ const admissions: NavItem = { label: 'Admissions', to: '/portal/admissions', ico
 const students: NavItem = { label: 'Students', to: '/portal/students', icon: Users, feature: 'students' };
 const fees: NavItem = { label: 'Fees & Payments', to: '/portal/fees', icon: Wallet, feature: 'fees' };
 const feeCategories: NavItem = { label: 'Fee Categories', to: '/portal/fee-categories', icon: Tags, feature: 'fee-categories' };
+const paymentSettings: NavItem = { label: 'Payment Settings', to: '/portal/payment-settings', icon: CreditCard, feature: 'payment-settings' };
 const library: NavItem = { label: 'Digital Library', to: '/portal/library', icon: LibraryBig, feature: 'library' };
 const results: NavItem = { label: 'Results', to: '/portal/results', icon: FileBarChart2, feature: 'results' };
 const attendance: NavItem = { label: 'Attendance', to: '/portal/attendance', icon: CalendarCheck2, feature: 'attendance' };
@@ -132,7 +134,7 @@ function rawNavFor(role: Role): NavGroup[] {
         { label: 'Academics', items: [assignments, quizzes, progress, lms, timetable, results, attendance, library] },
         { label: 'Engagement', items: [achievements, reading, tutor, competitions, kingdom] },
         { label: 'Communication', items: [announcements, messages] },
-        { label: 'Administration', items: [website, team, profile] },
+        { label: 'Administration', items: [website, team, paymentSettings, profile] },
       ];
     case 'REGISTRAR':
       return [

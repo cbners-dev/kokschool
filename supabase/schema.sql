@@ -249,7 +249,8 @@ as $$
       'redemptions', 'settings'
     )
     else false
-  end;
+  end
+  and coll <> 'paymentSecrets';
 $$;
 
 -- Which collections a staff member may read. Kept separate from `can_manage`
@@ -262,33 +263,37 @@ stable
 security definer
 set search_path = public
 as $$
-  select case public.current_role()
-    when 'SUPER_ADMIN' then true
-    when 'ADMIN' then true
-    when 'ADMIN_PRIMARY' then true
-    when 'ADMIN_SECONDARY' then true
-    -- Registrars handle admissions and records, never money.
-    when 'REGISTRAR' then coll <> 'payments'
-    -- Finance sees students and fees only.
-    when 'ACCOUNTANT' then coll in (
-      'students', 'payments', 'feeCategories', 'announcements', 'settings'
-    )
-    when 'LIBRARIAN' then coll in (
-      'students', 'resources', 'readingResources', 'readingSubmissions',
-      'announcements', 'badges', 'studentBadges', 'rewards', 'redemptions',
-      'pointEntries', 'settings'
-    )
-    -- Teachers see teaching data, never fees, admissions or the website CMS.
-    when 'TEACHER' then coll in (
-      'students', 'announcements', 'resources', 'materials', 'timetable',
-      'assignments', 'submissions', 'quizzes', 'quizAttempts',
-      'readingResources', 'readingSubmissions', 'results', 'attendance',
-      'competitions', 'competitionScores', 'devotionals',
-      'characterChallenges', 'characterEntries', 'characterNominations',
-      'pointEntries', 'badges', 'studentBadges', 'rewards', 'redemptions',
-      'settings'
-    )
-    else false
+  select case
+    -- Payment gateway secrets are server-only (Edge Functions use service role).
+    when coll = 'paymentSecrets' then false
+    else case public.current_role()
+      when 'SUPER_ADMIN' then true
+      when 'ADMIN' then true
+      when 'ADMIN_PRIMARY' then true
+      when 'ADMIN_SECONDARY' then true
+      -- Registrars handle admissions and records, never money.
+      when 'REGISTRAR' then coll <> 'payments'
+      -- Finance sees students and fees only.
+      when 'ACCOUNTANT' then coll in (
+        'students', 'payments', 'feeCategories', 'announcements', 'settings'
+      )
+      when 'LIBRARIAN' then coll in (
+        'students', 'resources', 'readingResources', 'readingSubmissions',
+        'announcements', 'badges', 'studentBadges', 'rewards', 'redemptions',
+        'pointEntries', 'settings'
+      )
+      -- Teachers see teaching data, never fees, admissions or the website CMS.
+      when 'TEACHER' then coll in (
+        'students', 'announcements', 'resources', 'materials', 'timetable',
+        'assignments', 'submissions', 'quizzes', 'quizAttempts',
+        'readingResources', 'readingSubmissions', 'results', 'attendance',
+        'competitions', 'competitionScores', 'devotionals',
+        'characterChallenges', 'characterEntries', 'characterNominations',
+        'pointEntries', 'badges', 'studentBadges', 'rewards', 'redemptions',
+        'settings'
+      )
+      else false
+    end
   end;
 $$;
 
@@ -359,7 +364,7 @@ create policy documents_insert on public.documents
   with check (
     -- Public admissions and contact forms (anonymous or signed-in visitors).
     (collection in ('applications', 'enquiries'))
-    or public.is_admin()
+    or (public.is_admin() and collection <> 'paymentSecrets')
     or (
       public.is_staff()
       and public.can_manage(collection)
@@ -376,12 +381,12 @@ drop policy if exists documents_update on public.documents;
 create policy documents_update on public.documents
   for update to authenticated
   using (
-    public.is_admin()
+    (public.is_admin() and collection <> 'paymentSecrets')
     or (public.is_staff() and public.can_manage(collection) and public.division_visible(division))
     or (public.is_family() and collection in ('resources', 'rewards'))
   )
   with check (
-    public.is_admin()
+    (public.is_admin() and collection <> 'paymentSecrets')
     or (public.is_staff() and public.can_manage(collection) and public.division_visible(division))
     or (public.is_family() and collection in ('resources', 'rewards'))
   );
@@ -390,7 +395,7 @@ drop policy if exists documents_delete on public.documents;
 create policy documents_delete on public.documents
   for delete to authenticated
   using (
-    public.is_admin()
+    (public.is_admin() and collection <> 'paymentSecrets')
     or (public.is_staff() and public.can_manage(collection) and public.division_visible(division))
   );
 

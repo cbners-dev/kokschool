@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, CreditCard, Download, FileText, Loader2, Printer, Receipt, Search, Tags, Wallet } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -19,12 +19,12 @@ import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components
 import { canManage } from '@/lib/access';
 import { cn } from '@/lib/cn';
 import { refreshData } from '@/lib/dataSync';
-import { isPaystackConfigured, makePaymentReference, startPaystackCheckout } from '@/lib/payments';
+import { isPaystackConfigured, makePaymentReference, resolvePaystackPublicKey, startPaystackCheckout } from '@/lib/payments';
 import { supabase } from '@/lib/supabase';
 
 export default function PortalFees() {
   const user = useAuthStore((s) => s.user);
-  const { students, payments, recordPayment } = useDataStore();
+  const { students, payments, recordPayment, paymentPublicConfig } = useDataStore();
   const [search, setSearch] = useState('');
   const [division, setDivision] = useState<'ALL' | DivisionKey>('ALL');
   const [payFor, setPayFor] = useState<Student | null>(null);
@@ -37,7 +37,8 @@ export default function PortalFees() {
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const canRecord = canManage(user?.role, 'fees');
   const canEditCategories = canManage(user?.role, 'fee-categories');
-  const paystackReady = isPaystackConfigured();
+  const paystackReady = isPaystackConfigured(paymentPublicConfig);
+  const paystackPublicKey = resolvePaystackPublicKey(paymentPublicConfig);
 
 
 
@@ -170,6 +171,7 @@ export default function PortalFees() {
         email: user?.email ?? 'parent@kingofkings.sch.ng',
         amountNaira: value,
         reference,
+        publicKey: paystackPublicKey,
         metadata: {
           studentId: payFor.id,
           studentName: fullName(payFor),
@@ -238,7 +240,7 @@ export default function PortalFees() {
           <table>
             <tr><td>Receipt reference</td><td>${payment.reference}</td></tr>
             <tr><td>Student</td><td>${payment.studentName}</td></tr>
-            ${student ? `<tr><td>Class</td><td>${student.className} · ${divisionName(student.division)}</td></tr>` : ''}
+            ${student ? `<tr><td>Class</td><td>${student.className} ┬╖ ${divisionName(student.division)}</td></tr>` : ''}
             <tr><td>Term</td><td>${payment.term}</td></tr>
             <tr><td>Payment method</td><td>${payment.method}</td></tr>
             <tr><td>Date</td><td>${new Date(payment.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</td></tr>
@@ -264,7 +266,7 @@ export default function PortalFees() {
       : '<tr><td colspan="5" style="text-align:center;color:#999">No payments recorded yet</td></tr>';
     const win = window.open('', '_blank', 'width=760,height=900');
     if (!win) return;
-    win.document.write(`<!doctype html><html><head><meta charset="utf-8" /><title>Statement — ${student.firstName} ${student.surname}</title>
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8" /><title>Statement ΓÇö ${student.firstName} ${student.surname}</title>
       <style>
         body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4;margin:0;padding:32px;color:#111}
         .card{max-width:680px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e6e6e6}
@@ -468,7 +470,7 @@ export default function PortalFees() {
                     </span>
                     <div>
                       <p className="text-xs font-bold text-brand-ink">{p.studentName}</p>
-                      <p className="text-[10px] text-slate-400">{p.term} · {p.method} · {new Date(p.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>
+                      <p className="text-[10px] text-slate-400">{p.term} ┬╖ {p.method} ┬╖ {new Date(p.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
@@ -490,7 +492,7 @@ export default function PortalFees() {
               <div key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div>
                   <p className="text-xs font-bold text-brand-ink">{fullName(s)}</p>
-                  <p className="text-[10px] text-slate-400">{s.className} · {divisionName(s.division)}</p>
+                  <p className="text-[10px] text-slate-400">{s.className} ┬╖ {divisionName(s.division)}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-xs font-bold text-brand-red">{naira(feeBalance(s))}</span>
@@ -510,12 +512,12 @@ export default function PortalFees() {
       <Modal
         open={!!payFor}
         onClose={() => setPayFor(null)}
-        title={payFor ? `Payment — ${fullName(payFor)}` : ''}
+        title={payFor ? `Payment ΓÇö ${fullName(payFor)}` : ''}
         description={payFor ? `Outstanding balance: ${naira(feeBalance(payFor))}` : undefined}
       >
         {payFor && (
           <form onSubmit={submitPayment} className="space-y-4">
-            <Field label="Amount (₦)" required>
+            <Field label="Amount (Γéª)" required>
               <input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} className={fieldClass} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -555,7 +557,7 @@ export default function PortalFees() {
               <button type="button" onClick={() => setPayFor(null)} disabled={paying} className="btn-outline !py-2.5 text-[13px] disabled:opacity-60">Cancel</button>
               <button type="submit" disabled={paying} className="btn-primary !py-2.5 text-[13px] disabled:opacity-60">
                 {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-                {paying ? 'Confirming…' : method === 'Paystack' && isFamily ? 'Pay securely' : 'Confirm payment'}
+                {paying ? 'ConfirmingΓÇª' : method === 'Paystack' && isFamily ? 'Pay securely' : 'Confirm payment'}
               </button>
             </div>
           </form>
@@ -564,3 +566,4 @@ export default function PortalFees() {
     </div>
   );
 }
+

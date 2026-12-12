@@ -10,7 +10,7 @@
 // Secrets: PAYSTACK_SECRET_KEY (required for live verification)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const PAYSTACK_SECRET_KEY = Deno.env.get('PAYSTACK_SECRET_KEY') ?? '';
+const ENV_PAYSTACK_SECRET_KEY = Deno.env.get('PAYSTACK_SECRET_KEY') ?? '';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -76,6 +76,25 @@ function canRecord(role: string): boolean {
   return ['SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY', 'ACCOUNTANT'].includes(role);
 }
 
+async function resolvePaystackSecret(admin: ReturnType<typeof createClient>): Promise<{ secret: string; mode: 'test' | 'live' | 'env' } | null> {
+  // Prefer portal-managed keys (Super Admin settings), fall back to env secret.
+  try {
+    const [{ data: publicRow }, { data: secretRow }] = await Promise.all([
+      admin.from('documents').select('data').eq('collection', 'settings').eq('record_id', 'paymentPublicConfig').maybeSingle(),
+      admin.from('documents').select('data').eq('collection', 'paymentSecrets').eq('record_id', 'paystack').maybeSingle(),
+    ]);
+    const mode = (publicRow?.data as { mode?: string } | null)?.mode === 'live' ? 'live' : 'test';
+    const secrets = (secretRow?.data ?? {}) as { testSecretKey?: unknown; liveSecretKey?: unknown };
+    const picked = mode === 'live' ? secrets.liveSecretKey : secrets.testSecretKey;
+    const secret = typeof picked === 'string' ? picked.trim() : '';
+    if (secret) return { secret, mode };
+  } catch (error) {
+    console.warn('payment config lookup failed, falling back to env', error);
+  }
+  if (ENV_PAYSTACK_SECRET_KEY) return { secret: ENV_PAYSTACK_SECRET_KEY, mode: 'env' };
+  return null;
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -100,7 +119,8 @@ Deno.serve(async (request: Request) => {
   const user = userData?.user;
   if (userError || !user) return json({ error: 'unauthorized' }, 401);
 
-  if (!PAYSTACK_SECRET_KEY) {
+  const resolved = await resolvePaystackSecret(admin);
+  if (!resolved) {
     return json({ error: 'payments_not_configured' }, 503);
   }
 
@@ -159,7 +179,7 @@ Deno.serve(async (request: Request) => {
 
   // Verify with Paystack server-side.
   const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-    headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` },
+    headers: { Authorization: `Bearer ${resolved.secret}` },
   });
   const verifyPayload = await verifyRes.json().catch(() => null);
   const tx = verifyPayload?.data;
