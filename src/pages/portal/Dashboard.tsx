@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  ArrowUpRight,
   Award,
   Bot,
   BookOpen,
@@ -827,27 +826,7 @@ export default function PortalDashboard() {
         </section>
       </div>
 
-      {/* Quick actions */}
-      {quickLinks.length > 0 && (
-        <section className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-          {quickLinks.slice(0, 4).map((action) => (
-            <Link
-              key={action.to}
-              to={action.to}
-              className={cn(
-                'flex items-center justify-between rounded-2xl px-5 py-4 text-[13px] font-bold shadow-sm transition-transform hover:-translate-y-0.5',
-                action.tone,
-              )}
-            >
-              <span className="flex items-center gap-3">
-                {action.icon}
-                {action.label}
-              </span>
-              <ArrowUpRight className="h-4 w-4 opacity-60" />
-            </Link>
-          ))}
-        </section>
-      )}
+
     </div>
   );
 }

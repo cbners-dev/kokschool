@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarCheck2, Check, Clock, Search, X } from 'lucide-react';
+import { Check, Clock, Search, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   canAccessDivision,
@@ -52,16 +52,6 @@ export default function PortalAttendance() {
     record: attendance.find((a) => a.studentId === s.id) ?? { studentId: s.id, present: 0, absent: 0, late: 0, total: 0 },
   }));
 
-  const totals = rows.reduce(
-    (acc, r) => ({
-      present: acc.present + r.record.present,
-      absent: acc.absent + r.record.absent,
-      late: acc.late + r.record.late,
-      total: acc.total + r.record.total,
-    }),
-    { present: 0, absent: 0, late: 0, total: 0 },
-  );
-  const rate = totals.total ? Math.round((totals.present / totals.total) * 100) : 0;
 
   const mark = (student: Student, status: 'present' | 'absent' | 'late') => {
     recordAttendance(student.id, status);
@@ -80,24 +70,6 @@ export default function PortalAttendance() {
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700">{notice}</div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: 'Attendance rate', value: `${rate}%`, icon: CalendarCheck2, tone: 'bg-brand-gold/20 text-brand-gold-dark' },
-          { label: 'Present', value: totals.present, icon: Check, tone: 'bg-emerald-50 text-emerald-600' },
-          { label: 'Late', value: totals.late, icon: Clock, tone: 'bg-amber-50 text-amber-600' },
-          { label: 'Absent', value: totals.absent, icon: X, tone: 'bg-rose-50 text-rose-600' },
-        ].map((k) => (
-          <div key={k.label} className="flex items-center justify-between rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{k.label}</p>
-              <p className="mt-1.5 font-display text-xl font-bold text-brand-ink">{k.value}</p>
-            </div>
-            <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', k.tone)}>
-              <k.icon className="h-5 w-5" />
-            </span>
-          </div>
-        ))}
-      </div>
 
       <Panel bodyClassName="p-0">
         <div className="flex flex-col gap-3 border-b border-black/5 p-4 sm:flex-row sm:items-center">

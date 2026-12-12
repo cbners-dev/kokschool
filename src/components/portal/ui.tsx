@@ -118,7 +118,7 @@ export function Panel({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/5 px-5 py-4">
           <div>
             {title && <h2 className="text-sm font-bold text-brand-ink">{title}</h2>}
-            {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
+            {description && <p className="mt-0.5 text-xs text-slate-700">{description}</p>}
           </div>
           {action}
         </div>
@@ -218,7 +218,7 @@ export function Field({
         {label} {required && <span className="text-brand-red">*</span>}
       </span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-[11px] text-slate-500">{hint}</span>}
     </label>
   );
 }

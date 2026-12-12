@@ -22,7 +22,7 @@ export function Logo({
         />
       </span>
       {showText && (
-        <span className="min-w-0">
+        <span className="min-w-0 flex-1 overflow-hidden">
           <span
             className={cn(
               'block truncate font-display text-[15px] font-bold leading-tight sm:text-base',
@@ -33,7 +33,7 @@ export function Logo({
           </span>
           <span
             className={cn(
-              'block truncate text-[10px] font-semibold uppercase tracking-[0.16em]',
+              'block truncate text-[9px] font-semibold uppercase tracking-[0.08em] sm:text-[9px] sm:tracking-[0.1em]',
               inverse ? 'text-brand-gold' : 'text-brand-red',
             )}
           >

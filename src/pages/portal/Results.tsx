@@ -383,7 +383,6 @@ function ResultCard({
   const rows = result.subjects.map((s) => { const ca = (s.ca1 ?? 0) + (s.ca2 ?? 0) + (s.ca3 ?? 0) + (s.ca ?? 0); const total = ca + (s.exam ?? 0); return { ...s, ca, total, ...gradeFor(total) }; });
   const total = rows.reduce((n, r) => n + r.total, 0);
   const average = Math.round((total / rows.length) * 10) / 10;
-  const best = [...rows].sort((a, b) => b.total - a.total)[0];
 
   return (
     <div className="space-y-4">
@@ -399,20 +398,6 @@ function ResultCard({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-black/5 bg-white p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Subjects</p>
-          <p className="mt-1 text-lg font-bold text-brand-ink">{rows.length}</p>
-        </div>
-        <div className="rounded-xl border border-black/5 bg-white p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total score</p>
-          <p className="mt-1 text-lg font-bold text-brand-ink">{total}</p>
-        </div>
-        <div className="rounded-xl border border-black/5 bg-white p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Best subject</p>
-          <p className="mt-1 truncate text-sm font-bold text-brand-ink">{best.subject}</p>
-        </div>
-      </div>
 
       <div className="overflow-hidden rounded-xl border border-black/5">
         <table className="w-full text-left text-xs">

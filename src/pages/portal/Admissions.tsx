@@ -8,7 +8,6 @@ import {
   type ApplicationStatus,
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
-import { cn } from '@/lib/cn';
 
 const STATUSES: ApplicationStatus[] = ['Pending', 'Under Review', 'Assessment', 'Offered', 'Accepted', 'Declined'];
 
@@ -56,15 +55,6 @@ export default function PortalAdmissions() {
       .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1));
   }, [applications, division, status, search]);
 
-  const counts = useMemo(
-    () => ({
-      total: visible.length,
-      open: visible.filter((a) => ['Pending', 'Under Review', 'Assessment'].includes(a.status)).length,
-      offered: visible.filter((a) => a.status === 'Offered').length,
-      accepted: visible.filter((a) => a.status === 'Accepted').length,
-    }),
-    [visible],
-  );
 
   const openManage = (application: AdmissionApplication) => {
     setSelected(application);
@@ -152,22 +142,6 @@ export default function PortalAdmissions() {
         </button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: 'In view', value: counts.total, tone: 'bg-slate-100 text-slate-700' },
-          { label: 'In progress', value: counts.open, tone: 'bg-amber-50 text-amber-700' },
-          { label: 'Offers out', value: counts.offered, tone: 'bg-sky-50 text-sky-700' },
-          { label: 'Accepted', value: counts.accepted, tone: 'bg-emerald-50 text-emerald-700' },
-        ].map((c) => (
-          <div key={c.label} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{c.label}</p>
-              <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', c.tone)}>Live</span>
-            </div>
-            <p className="mt-1.5 font-display text-2xl font-bold text-brand-ink">{c.value}</p>
-          </div>
-        ))}
-      </div>
 
       <Panel bodyClassName="p-0">
         <div className="flex flex-col gap-3 border-b border-black/5 p-4 sm:flex-row sm:items-center">
