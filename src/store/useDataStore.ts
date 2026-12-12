@@ -399,6 +399,8 @@ export interface TermResult {
   term: string;
   className: string;
   subjects: SubjectResult[];
+  /** When the result was released to the family, used by notifications. */
+  publishedAt?: string;
 }
 
 export interface AttendanceRecord {
@@ -519,8 +521,8 @@ interface DataState {
   markRead: (id: string) => void;
 }
 
-const currentSession = '2026/2027';
-const currentTerm = 'First Term';
+export const currentSession = '2026/2027';
+export const currentTerm = 'First Term';
 
 const DAY_MS = 86_400_000;
 const dateOffset = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
@@ -1000,6 +1002,7 @@ const seedResults: TermResult[] = [
     session: currentSession,
     term: currentTerm,
     className: 'SSS 2',
+    publishedAt: '2026-12-04T09:00:00.000Z',
     subjects: [
       { subject: 'English Language', ca: 28, exam: 52 },
       { subject: 'Mathematics', ca: 30, exam: 58 },
@@ -1016,6 +1019,7 @@ const seedResults: TermResult[] = [
     session: currentSession,
     term: currentTerm,
     className: 'Primary 3',
+    publishedAt: '2026-12-04T09:00:00.000Z',
     subjects: [
       { subject: 'English Language', ca: 30, exam: 57 },
       { subject: 'Mathematics', ca: 29, exam: 55 },
@@ -1031,6 +1035,7 @@ const seedResults: TermResult[] = [
     session: currentSession,
     term: currentTerm,
     className: 'Primary 4',
+    publishedAt: '2026-12-04T09:00:00.000Z',
     subjects: [
       { subject: 'English Language', ca: 27, exam: 48 },
       { subject: 'Mathematics', ca: 25, exam: 44 },

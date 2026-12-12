@@ -2,7 +2,6 @@ import { Suspense, useEffect, useRef, useState, type Dispatch, type SetStateActi
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award,
-  Bell,
   BookOpen,
   BookOpenCheck,
   Bot,
@@ -36,10 +35,13 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
+import { NotificationBell } from '@/components/portal/NotificationBell';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { cn } from '@/lib/cn';
+import { buildNotifications, type NotificationItem } from '@/lib/notifications';
+import { useNotificationReads } from '@/lib/notificationReads';
 import { useAuthStore, ROLE_LABELS, DIVISION_LABELS, type Role } from '@/store/useAuthStore';
-import { useDataStore } from '@/store/useDataStore';
+import { currentSession, currentTerm, useDataStore } from '@/store/useDataStore';
 import { canAccessFeature, type Feature } from '@/lib/access';
 
 interface NavItem {
@@ -210,7 +212,13 @@ export function PortalLayout() {
   const enquiries = useDataStore((s) => s.enquiries);
   const announcements = useDataStore((s) => s.announcements);
   const students = useDataStore((s) => s.students);
-  const unread = enquiries.filter((e) => !e.read).length;
+  const applications = useDataStore((s) => s.applications);
+  const assignments = useDataStore((s) => s.assignments);
+  const submissions = useDataStore((s) => s.submissions);
+  const quizzes = useDataStore((s) => s.quizzes);
+  const quizAttempts = useDataStore((s) => s.quizAttempts);
+  const results = useDataStore((s) => s.results);
+  const { readIds, markRead, markAllRead } = useNotificationReads(user?.id);
   const [online, setOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
   );
@@ -234,26 +242,27 @@ export function PortalLayout() {
   if (!user) return null;
 
   const groups = navFor(user.role);
-  const isFamily = user.role === 'PARENT' || user.role === 'STUDENT';
-  const familyClasses = new Set(
-    students
-      .filter((student) => (user.linkedStudentIds ?? []).includes(student.id))
-      .map((student) => student.className),
-  );
-  const weekAgo = Date.now() - 7 * 86_400_000;
-  const recentNotices = announcements.filter((notice) => {
-    if (new Date(notice.date).getTime() < weekAgo) return false;
-    if (isFamily) {
-      const audience = user.role === 'PARENT' ? 'Parents' : 'Students';
-      if (notice.audience !== 'Everyone' && notice.audience !== audience) return false;
-      if (notice.className && !familyClasses.has(notice.className)) return false;
-    }
-    if (user.division !== 'ALL') {
-      return notice.division === 'ALL' || notice.division === user.division;
-    }
-    return true;
-  }).length;
-  const noticeCount = isFamily ? recentNotices : unread;
+  const notifications = buildNotifications({
+    role: user.role,
+    division: user.division,
+    linkedStudentIds: user.linkedStudentIds,
+    students,
+    announcements,
+    assignments,
+    submissions,
+    quizzes,
+    quizAttempts,
+    results,
+    enquiries,
+    applications,
+    currentSession,
+    currentTerm,
+  });
+  const unreadNotifications = notifications.filter((item) => !readIds.includes(item.id));
+  const badges: Record<string, number> = {};
+  for (const item of unreadNotifications) {
+    badges[item.href] = (badges[item.href] ?? 0) + 1;
+  }
 
   const handleLogout = () => {
     logout();
@@ -267,7 +276,7 @@ export function PortalLayout() {
         className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col border-r border-white/5 bg-brand-ink text-white transition-transform duration-200 lg:flex"
         style={{ transform: sidebarCollapsed ? 'translateX(-264px)' : 'translateX(0)' }}
       >
-        <SidebarBody groups={groups} user={user} onLogout={handleLogout} unread={unread} />
+        <SidebarBody groups={groups} user={user} onLogout={handleLogout} badges={badges} />
       </aside>
 
       {/* Mobile drawer */}
@@ -285,7 +294,7 @@ export function PortalLayout() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <SidebarBody groups={groups} user={user} onLogout={handleLogout} unread={unread} />
+            <SidebarBody groups={groups} user={user} onLogout={handleLogout} badges={badges} />
           </aside>
         </div>
       )}
@@ -296,7 +305,15 @@ export function PortalLayout() {
           sidebarCollapsed ? 'lg:pl-0' : 'lg:pl-[264px]',
         )}
       >
-        <Topbar onMenu={() => setMobileOpen(true)} noticeCount={noticeCount} setSidebarCollapsed={setSidebarCollapsed} sidebarCollapsed={sidebarCollapsed} />
+        <Topbar
+          onMenu={() => setMobileOpen(true)}
+          notifications={notifications}
+          readIds={readIds}
+          onRead={(id) => markRead([id])}
+          onMarkAllRead={markAllRead}
+          setSidebarCollapsed={setSidebarCollapsed}
+          sidebarCollapsed={sidebarCollapsed}
+        />
         <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-8 lg:pt-8">
           {!online && (
             <div
@@ -332,7 +349,7 @@ export function PortalLayout() {
 
       <MobileTabBar
         role={user.role}
-        noticeCount={noticeCount}
+        badges={badges}
         onMore={() => setMobileOpen(true)}
         moreOpen={mobileOpen}
       />
@@ -342,12 +359,12 @@ export function PortalLayout() {
 
 function MobileTabBar({
   role,
-  noticeCount,
+  badges,
   onMore,
   moreOpen,
 }: {
   role: Role;
-  noticeCount: number;
+  badges: Record<string, number>;
   onMore: () => void;
   moreOpen: boolean;
 }) {
@@ -382,9 +399,9 @@ function MobileTabBar({
                   <item.icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.2 : 1.9} />
                 </span>
                 <span className="max-w-full truncate leading-none">{shortLabel(item.label)}</span>
-                {item.to === '/portal/announcements' && noticeCount > 0 && (
+                {(badges[item.to] ?? 0) > 0 && (
                   <span className="absolute right-2 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-red px-1 text-[9px] font-extrabold text-white">
-                    {noticeCount}
+                    {badges[item.to]}
                   </span>
                 )}
               </>
@@ -421,12 +438,12 @@ function SidebarBody({
   groups,
   user,
   onLogout,
-  unread,
+  badges,
 }: {
   groups: NavGroup[];
   user: NonNullable<ReturnType<typeof useAuthStore.getState>['user']>;
   onLogout: () => void;
-  unread: number;
+  badges: Record<string, number>;
 }) {
   return (
     <>
@@ -472,9 +489,9 @@ function SidebarBody({
                 >
                   <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
                   <span className="flex-1">{item.label}</span>
-                  {item.to === '/portal/messages' && unread > 0 && (
+                  {(badges[item.to] ?? 0) > 0 && (
                     <span className="rounded-full bg-brand-gold px-1.5 py-0.5 text-[10px] font-extrabold text-brand-ink">
-                      {unread}
+                      {badges[item.to]}
                     </span>
                   )}
                 </NavLink>
@@ -531,7 +548,23 @@ const titleMap: Array<{ match: string; title: string; subtitle: string }> = [
   { match: '/portal', title: 'Dashboard', subtitle: 'A live overview of your school' },
 ];
 
-function Topbar({ onMenu, noticeCount, setSidebarCollapsed, sidebarCollapsed }: { onMenu: () => void; noticeCount: number; setSidebarCollapsed: Dispatch<SetStateAction<boolean>>; sidebarCollapsed: boolean }) {
+function Topbar({
+  onMenu,
+  notifications,
+  readIds,
+  onRead,
+  onMarkAllRead,
+  setSidebarCollapsed,
+  sidebarCollapsed,
+}: {
+  onMenu: () => void;
+  notifications: NotificationItem[];
+  readIds: string[];
+  onRead: (id: string) => void;
+  onMarkAllRead: (ids: string[]) => void;
+  setSidebarCollapsed: Dispatch<SetStateAction<boolean>>;
+  sidebarCollapsed: boolean;
+}) {
   const { user, logout } = useAuthStore();
   const location = useLocation();
   const navigate = useNavigate();
@@ -590,18 +623,12 @@ function Topbar({ onMenu, noticeCount, setSidebarCollapsed, sidebarCollapsed }: 
           {sidebarCollapsed ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
         </button>
 
-        <Link
-          to="/portal/announcements"
-          className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 text-slate-500 hover:border-brand-red/30 hover:text-brand-red"
-          aria-label={`Announcements${noticeCount ? `, ${noticeCount} new` : ''}`}
-        >
-          <Bell className="h-[18px] w-[18px]" />
-          {noticeCount > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-red px-1 text-[9px] font-extrabold text-white">
-              {noticeCount}
-            </span>
-          )}
-        </Link>
+        <NotificationBell
+          items={notifications}
+          readIds={readIds}
+          onRead={onRead}
+          onMarkAllRead={onMarkAllRead}
+        />
 
         <div className="relative" ref={ref}>
           <button
