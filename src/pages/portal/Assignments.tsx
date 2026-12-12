@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarClock,
   CheckCircle2,
@@ -276,7 +276,7 @@ export default function PortalAssignments() {
                   : 'border-black/10 bg-white text-slate-500 hover:border-brand-red/40 hover:text-brand-red',
               )}
             >
-              {fullName(student)} · {student.className}
+              {fullName(student)} Â· {student.className}
             </button>
           ))}
         </div>
@@ -340,17 +340,19 @@ export default function PortalAssignments() {
           )}
         </div>
 
-        <div className="divide-y divide-black/5">
+        <div className="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-3">
           {visible.map((assignment) => {
             const submission = submissionFor(assignment.id);
             const due = daysUntil(assignment.dueDate);
             const overdue = !submission && due < 0;
+            const submittedCount = submissions.filter((x) => x.assignmentId === assignment.id).length;
+            const classCount = students.filter((x) => x.className === assignment.className).length;
             return (
               <button
                 key={assignment.id}
                 type="button"
                 onClick={() => openAssignment(assignment)}
-                className="flex w-full flex-col gap-3 px-4 py-4 text-left transition-colors hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
+                className="flex h-full w-full flex-col gap-3 rounded-2xl border border-black/5 bg-white p-4 text-left shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-md"
               >
                 <div className="flex items-start gap-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-gold/20 text-brand-gold-dark">
@@ -359,32 +361,32 @@ export default function PortalAssignments() {
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-brand-ink">{assignment.title}</p>
                     <p className="mt-0.5 text-[11px] text-slate-400">
-                      {assignment.subject} · {assignment.className} · {assignment.teacher}
+                      {assignment.subject} Â· {assignment.className} Â· {assignment.teacher}
                     </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <Badge tone={overdue ? 'rose' : due <= 1 && !submission ? 'amber' : 'slate'}>
-                        <CalendarClock className="h-3 w-3" /> {formatDate(assignment.dueDate)}
-                      </Badge>
-                      <Badge tone="gold">{assignment.points} points</Badge>
-                      {assignment.allowFileUpload && <Badge tone="sky">File upload</Badge>}
-                      {submission && <Badge tone={submission.score !== undefined ? 'emerald' : 'amber'}>{submission.score !== undefined ? `Scored ${submission.score}/${assignment.points}` : 'Submitted'}</Badge>}
-                      {overdue && <Badge tone="rose">Overdue</Badge>}
-                    </div>
                   </div>
                 </div>
-                {canManage && (
-                  <div className="shrink-0 text-right">
-                    <p className="text-[11px] font-bold text-brand-ink">
-                      {submissions.filter((s) => s.assignmentId === assignment.id).length}/{students.filter((s) => s.className === assignment.className).length}
-                    </p>
-                    <p className="text-[10px] text-slate-400">submitted</p>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge tone={overdue ? 'rose' : due <= 1 && !submission ? 'amber' : 'slate'}>
+                    <CalendarClock className="h-3 w-3" /> {formatDate(assignment.dueDate)}
+                  </Badge>
+                  <Badge tone="gold">{assignment.points} points</Badge>
+                  {assignment.allowFileUpload && <Badge tone="sky">File upload</Badge>}
+                  {submission && <Badge tone={submission.score !== undefined ? 'emerald' : 'amber'}>{submission.score !== undefined ? `Scored ${submission.score}/${assignment.points}` : 'Submitted'}</Badge>}
+                  {overdue && <Badge tone="rose">Overdue</Badge>}
+                </div>
+                <div className="mt-auto flex items-center justify-between gap-3 border-t border-black/5 pt-3">
+                  <p className="text-[11px] text-slate-400">{assignment.questions.length} question{assignment.questions.length === 1 ? '' : 's'}</p>
+                  {canManage ? (
+                    <p className="text-[11px] font-semibold text-brand-ink">{submittedCount}/{classCount} <span className="font-normal text-slate-400">submitted</span></p>
+                  ) : (
+                    <p className="text-[11px] font-semibold text-brand-red">Open</p>
+                  )}
+                </div>
               </button>
             );
           })}
           {visible.length === 0 && (
-            <div className="p-4">
+            <div className="col-span-full p-2">
               <EmptyState
                 icon="ClipboardList"
                 title="No assignments here"
@@ -400,7 +402,7 @@ export default function PortalAssignments() {
         open={Boolean(active)}
         onClose={() => setActiveId(null)}
         title={active?.title ?? ''}
-        description={active ? `${active.subject} · ${active.className} · Due ${formatDate(active.dueDate)}` : undefined}
+        description={active ? `${active.subject} Â· ${active.className} Â· Due ${formatDate(active.dueDate)}` : undefined}
         wide
       >
         {active && (
@@ -468,7 +470,7 @@ export default function PortalAssignments() {
                     {draftKey &&
                       (Object.values(answers).some((value) => value?.trim()) || fileName) && (
                         <p className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Draft saved on this device — you can close and
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Draft saved on this device â€” you can close and
                           finish later, even with limited connectivity.
                         </p>
                       )}
@@ -513,7 +515,7 @@ export default function PortalAssignments() {
                           <div>
                             <p className="text-[12px] font-bold text-brand-ink">{fullName(student)}</p>
                             <p className="text-[10px] text-slate-400">
-                              {student.className} · Submitted {formatDateTime(submission.submittedAt)}
+                              {student.className} Â· Submitted {formatDateTime(submission.submittedAt)}
                             </p>
                           </div>
                           <Badge tone={submission.score !== undefined ? 'emerald' : 'amber'}>
@@ -691,3 +693,4 @@ function Summary({
     </div>
   );
 }
+

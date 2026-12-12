@@ -175,9 +175,9 @@ async function navigate(url) {
 
 async function login(email) {
   await navigate(`${base}/portal/login`);
-  await evaluate(`localStorage.clear(); sessionStorage.clear(); true`);
+  await evaluate(`(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} return true; })()`);
   await navigate(`${base}/portal/login`);
-  await waitFor(`document.querySelector('input[type=email]')`);
+  await waitFor(`document.querySelector('input[type=email]')`, 30000);
   await evaluate(`(() => {
     const setValue = (el, value) => {
       const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
@@ -191,9 +191,8 @@ async function login(email) {
     return true;
   })()`);
   await waitFor(`location.pathname.startsWith('/portal') && !location.pathname.startsWith('/portal/login')`, 30000);
-  // Wait for the dashboard to finish hydrating before reading it.
-  await waitFor(`(document.querySelector('main')?.innerText ?? '').trim().length > 0`, 20000);
-  await sleep(400);
+  await waitFor(`document.querySelector('aside') && (document.querySelector('main')?.innerText ?? '').trim().length > 0`, 30000);
+  await sleep(800);
 }
 
 async function expandAllGroups() {
@@ -228,11 +227,49 @@ async function snapshot() {
 
 const BLOCKED_MARKERS = ["don't have access to this page", 'Access restricted'];
 
-async function isBlocked(route) {
-  await navigate(`${base}${route}`);
-  await sleep(350);
-  const text = await evaluate(`document.body.innerText`);
-  return BLOCKED_MARKERS.some((marker) => text.includes(marker));
+async function waitForRouteSettled(route) {
+  const target = route;
+  const markers = ["don't have access to this page", "Access restricted"];
+  const started = Date.now();
+  while (Date.now() - started < 20000) {
+    const state = await evaluate(`(() => {
+      const path = location.pathname;
+      const text = document.body?.innerText ?? '';
+      const main = (document.querySelector('main')?.innerText ?? '').trim();
+      const hasLogin = Boolean(document.querySelector('input[type=email]'));
+      const blocked = ${JSON.stringify(markers)}.some((m) => text.includes(m));
+      return { path, mainLen: main.length, hasLogin, blocked, ready: document.readyState };
+    })()`);
+    if (state.blocked) return state;
+    if (state.hasLogin && state.path.startsWith('/portal/login')) return state;
+    if (state.path === target && state.mainLen > 0 && state.ready === 'complete') return state;
+    if (state.path !== target && !state.path.startsWith('/portal/login') && state.mainLen > 0 && state.ready === 'complete') return state;
+    await sleep(250);
+  }
+  return evaluate(`(() => {
+    const path = location.pathname;
+    const text = document.body?.innerText ?? '';
+    const main = (document.querySelector('main')?.innerText ?? '').trim();
+    const hasLogin = Boolean(document.querySelector('input[type=email]'));
+    const blocked = ${JSON.stringify(markers)}.some((m) => text.includes(m));
+    return { path, mainLen: main.length, hasLogin, blocked, ready: document.readyState, timedOut: true };
+  })()`);
+}
+
+async function isBlocked(route, email) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await navigate(`${base}${route}`);
+    const state = await waitForRouteSettled(route);
+    if (state.hasLogin && state.path.startsWith('/portal/login')) {
+      if (attempt === 0) {
+        await login(email);
+        continue;
+      }
+      return { blocked: false, error: 'redirected-to-login' };
+    }
+    return { blocked: Boolean(state.blocked), error: state.timedOut ? 'timeout' : '' };
+  }
+  return { blocked: false, error: 'retry-exhausted' };
 }
 
 const results = [];
@@ -319,12 +356,12 @@ try {
     let routeFailures = 0;
     for (const feature of FEATURES) {
       const route = FEATURE_ROUTES[feature];
-      const blocked = await isBlocked(route);
+      const { blocked, error } = await isBlocked(route, email);
       const shouldBlock = !allowed.has(feature);
       if (blocked === shouldBlock) continue;
       routeFailures += 1;
       check(`${label}: ${route} ${shouldBlock ? 'blocked' : 'allowed'}`, false,
-        shouldBlock ? 'route was reachable' : 'route was blocked');
+        (shouldBlock ? 'route was reachable' : 'route was blocked') + (error ? ` (${error})` : ''));
     }
     if (routeFailures === 0) {
       check(`${label}: all ${FEATURES.length} routes match the access matrix`, true);
