@@ -150,19 +150,6 @@ export default function PortalTeam() {
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { label: 'Students', value: students.length },
-          { label: 'Parents', value: parentAccounts.length },
-          { label: 'Staff', value: staffAccounts.length },
-          { label: 'Teachers', value: teacherAccounts.length },
-        ].map((s) => (
-          <div key={s.label} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{s.label}</p>
-            <p className="mt-1.5 font-display text-2xl font-bold text-brand-ink">{s.value}</p>
-          </div>
-        ))}
-      </div>
 
       <Panel bodyClassName="p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -173,7 +160,7 @@ export default function PortalTeam() {
               { key: 'staff', label: 'Staff' },
               { key: 'teachers', label: 'Teachers' },
             ] as const).map((t) => (
-              <button key={t.key} type="button" onClick={() => setTab(t.key)} className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${tab === t.key ? 'border-brand-red bg-brand-red text-white' : 'border-black/10 bg-white text-slate-500 hover:border-brand-red/40 hover:text-brand-red'}`}>
+              <button key={t.key} type="button" onClick={() => setTab(t.key)} className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${tab === t.key ? 'border-brand-red bg-brand-red text-white' : 'border-black/10 bg-white text-brand-ink hover:border-brand-red/40 hover:text-brand-red'}`}>
                 {t.label}
               </button>
             ))}
@@ -189,7 +176,7 @@ export default function PortalTeam() {
             {canEdit && tab === 'students' && <a href="/portal/students" className="btn-outline !py-2.5 text-[12px]">Open full student directory</a>}
           </div>
         </div>
-        {msg && <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700">{msg}</p>}
+        {msg && <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700">{msg}</p>}
       </Panel>
 
       {tab === 'students' && (
@@ -217,7 +204,7 @@ export default function PortalTeam() {
                     {canEdit && (
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex gap-2">
-                          <select value={st.status} onChange={(e)=>updateStudent(st.id,{status: e.target.value as typeof st.status})} className="rounded-lg border border-black/10 bg-white px-2 py-1 text-[10px]">
+                          <select value={st.status} onChange={(e)=>updateStudent(st.id,{status: e.target.value as typeof st.status})} className="rounded-lg border border-black/10 bg-white px-2 py-1 text-[10px] text-brand-ink">
                             {['Active','Graduated','Transferred','Withdrawn','Suspended'].map((s)=><option key={s} value={s}>{s}</option>)}
                           </select>
                           <button type="button" onClick={()=>{ if(confirm('Remove this student record?')) removeStudent(st.id); }} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[10px] font-semibold text-rose-600 hover:bg-rose-50"><Trash2 className="h-3 w-3" />Remove</button>
@@ -300,13 +287,13 @@ export default function PortalTeam() {
 
       {tab === 'teachers' && (
         <Panel title="Teachers & class/subject assignments" description="Primary teachers are class-based (one class). Secondary teachers are subject-based (classes + subjects). This controls which students and result subjects a teacher can manage." bodyClassName="p-4">
-        {msg && <p className="mb-4 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700">{msg}</p>}
+        {msg && <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700">{msg}</p>}
         <div className="space-y-3">
           {filteredTeachers.map((t) => {
             const d = getDraft(t.id);
             const isPrimary = t.division === 'NURSERY_PRIMARY';
             return (
-              <div key={t.id} className="rounded-2xl border border-black/5 bg-slate-50/70 p-4">
+              <div key={t.id} className="rounded-2xl border border-black/10 bg-white p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-bold text-brand-ink">{t.name}</p>
@@ -314,7 +301,7 @@ export default function PortalTeam() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge tone={isPrimary ? 'emerald' : 'sky'}>{isPrimary ? 'Class-based' : 'Subject-based'}</Badge>
-                    {canEdit && <button type="button" onClick={()=>openEditPerson(t)} className="inline-flex items-center gap-1 rounded-lg border border-black/10 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"><Pencil className="h-3 w-3"/>Edit</button>}
+                    {canEdit && <button type="button" onClick={()=>openEditPerson(t)} className="inline-flex items-center gap-1 rounded-lg border border-black/10 bg-white px-2 py-1 text-[10px] font-semibold text-brand-ink hover:bg-slate-50"><Pencil className="h-3 w-3"/>Edit</button>}
                   </div>
                 </div>
                 <div className={cn('grid gap-3', isPrimary ? 'sm:grid-cols-[1fr_auto]' : 'sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]')}>
@@ -337,7 +324,7 @@ export default function PortalTeam() {
           })}
           {filteredTeachers.length === 0 && <EmptyState icon="UserCog" title="No teachers found" description="Try a different search or add a teacher record." />}
         </div>
-        {!canEdit && <p className="mt-3 text-[11px] text-slate-400">Only admins can change teacher assignments.</p>}
+        {!canEdit && <p className="mt-3 text-[11px] text-slate-500">Only admins can change teacher assignments.</p>}
       </Panel>
       )}
 
