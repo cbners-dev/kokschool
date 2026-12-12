@@ -209,6 +209,7 @@ export function resetDataToSeed() {
   patch.engagementSettings = clone(SEED_SETTINGS.engagementSettings);
   patch.paymentPublicConfig = clone(SEED_SETTINGS.paymentPublicConfig);
   patch.teacherAssignments = clone(SEED_SETTINGS.teacherAssignments);
+  patch.people = clone((SEED_SETTINGS as any).people ?? []);
 
   suppress = true;
   useDataStore.setState(patch as unknown as Partial<DataState>);

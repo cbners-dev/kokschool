@@ -329,6 +329,18 @@ export interface TeacherAssignment {
   subjects?: string[];
 }
 
+export interface PortalPerson {
+  id: string;
+  name: string;
+  email: string;
+  role: 'ADMIN' | 'ADMIN_PRIMARY' | 'ADMIN_SECONDARY' | 'REGISTRAR' | 'ACCOUNTANT' | 'LIBRARIAN' | 'TEACHER' | 'PARENT' | 'STUDENT';
+  division: DivisionKey | 'ALL';
+  title?: string;
+  phone?: string;
+  linkedStudentIds?: string[];
+  active?: boolean;
+}
+
 export type PaymentGatewayMode = 'test' | 'live';
 
 export interface PaymentPublicConfig {
@@ -488,9 +500,12 @@ interface DataState {
   characterNominations: CharacterNomination[];
   engagementSettings: EngagementSettings;
   teacherAssignments: TeacherAssignment[];
+  people: PortalPerson[];
   paymentPublicConfig: PaymentPublicConfig;
   setTeacherAssignments: (items: TeacherAssignment[]) => void;
   upsertTeacherAssignment: (item: TeacherAssignment) => void;
+  upsertPerson: (data: PortalPerson) => void;
+  removePerson: (id: string) => void;
   setPaymentPublicConfig: (config: PaymentPublicConfig) => void;
   submitApplication: (
     data: Omit<AdmissionApplication, 'id' | 'reference' | 'status' | 'submittedAt'> & {
@@ -500,6 +515,8 @@ interface DataState {
   submitEnquiry: (data: Omit<Enquiry, 'id' | 'createdAt' | 'read'>) => void;
   setApplicationStatus: (id: string, status: ApplicationStatus) => void;
   addStudent: (data: Omit<Student, 'id' | 'admissionNo' | 'feesPaid' | 'enrolledAt'>) => void;
+  updateStudent: (id: string, data: Partial<Omit<Student, 'id' | 'admissionNo' | 'enrolledAt'>>) => void;
+  removeStudent: (id: string) => void;
   recordPayment: (data: {
     studentId: string;
     amount: number;
@@ -2311,6 +2328,23 @@ export const seedPaymentPublicConfig: PaymentPublicConfig = {
   enabled: false,
 };
 
+export const seedPeople: PortalPerson[] = [
+  { id: 'usr-admin', name: 'Dr. (Mrs.) Elizabeth Ogunleye', email: 'admin@kingofkings.sch.ng', role: 'ADMIN', division: 'ALL', title: 'Proprietress / Administrator', active: true },
+  { id: 'usr-admin-primary', name: 'Mrs. Grace Adeyemi', email: 'primaryadmin@kingofkings.sch.ng', role: 'ADMIN_PRIMARY', division: 'NURSERY_PRIMARY', title: 'Head, Nursery & Primary', active: true },
+  { id: 'usr-admin-secondary', name: 'Mr. Samuel Okonkwo', email: 'secondaryadmin@kingofkings.sch.ng', role: 'ADMIN_SECONDARY', division: 'HIGH_SCHOOL', title: 'Principal, High School', active: true },
+  { id: 'usr-teacher-pri-1', name: 'Mrs. Adaeze Nwosu', email: 'teacher@kingofkings.sch.ng', role: 'TEACHER', division: 'HIGH_SCHOOL', title: 'Class Teacher, JSS 2', active: true },
+  { id: 'usr-teacher-pri-2', name: 'Mrs. Folake Adebayo', email: 'primaryteacher1@kingofkings.sch.ng', role: 'TEACHER', division: 'NURSERY_PRIMARY', title: 'Class Teacher, Primary 3', active: true },
+  { id: 'usr-teacher-pri-3', name: 'Mr. Tunde Bakare', email: 'primaryteacher2@kingofkings.sch.ng', role: 'TEACHER', division: 'NURSERY_PRIMARY', title: 'Class Teacher, Primary 5', active: true },
+  { id: 'usr-teacher-sec-2', name: 'Mr. Emeka Obi', email: 'secondaryteacher2@kingofkings.sch.ng', role: 'TEACHER', division: 'HIGH_SCHOOL', title: 'Subject Teacher', active: true },
+  { id: 'usr-teacher-sec-3', name: 'Ms. Blessing Eze', email: 'secondaryteacher3@kingofkings.sch.ng', role: 'TEACHER', division: 'HIGH_SCHOOL', title: 'Subject Teacher', active: true },
+  { id: 'usr-registrar', name: 'Mr. Tunde Bakare', email: 'registrar@kingofkings.sch.ng', role: 'REGISTRAR', division: 'ALL', title: 'Admissions & Records', active: true },
+  { id: 'usr-accountant', name: 'Mrs. Funke Adebayo', email: 'accountant@kingofkings.sch.ng', role: 'ACCOUNTANT', division: 'ALL', title: 'Bursar / Accounts', active: true },
+  { id: 'usr-accountant-pri', name: 'Mr. Kunle Afolabi', email: 'accountant.primary@kingofkings.sch.ng', role: 'ACCOUNTANT', division: 'NURSERY_PRIMARY', title: 'Bursar, Nursery & Primary', active: true },
+  { id: 'usr-accountant-sec', name: 'Mrs. Ngozi Emenike', email: 'accountant.secondary@kingofkings.sch.ng', role: 'ACCOUNTANT', division: 'HIGH_SCHOOL', title: 'Bursar, High School', active: true },
+  { id: 'usr-librarian', name: 'Mrs. Bisi Olatunji', email: 'librarian@kingofkings.sch.ng', role: 'LIBRARIAN', division: 'ALL', title: 'Librarian', active: true },
+  { id: 'usr-parent', name: 'Mrs. Folake Adeyemi', email: 'parent@kingofkings.sch.ng', role: 'PARENT', division: 'ALL', title: 'Parent / Guardian', linkedStudentIds: ['kok-1002', 'kok-1008'], active: true },
+  { id: 'usr-student', name: 'Chiamaka Adeyemi', email: 'student@kingofkings.sch.ng', role: 'STUDENT', division: 'HIGH_SCHOOL', title: 'Student, SSS 2', linkedStudentIds: ['kok-1002'], active: true },
+];
 const seedTeacherAssignments: TeacherAssignment[] = [
   { userId: 'usr-primary-teacher1', className: 'Primary 3', classNames: ['Primary 3'], subjects: [] },
   { userId: 'usr-primary-teacher2', className: 'Primary 4', classNames: ['Primary 4'], subjects: [] },
@@ -2324,6 +2358,7 @@ export const SEED_SETTINGS = {
   engagementSettings: seedEngagementSettings,
   paymentPublicConfig: seedPaymentPublicConfig,
   teacherAssignments: seedTeacherAssignments,
+  people: seedPeople,
 };
 
 export const useDataStore = create<DataState>()(
@@ -2359,6 +2394,7 @@ export const useDataStore = create<DataState>()(
       characterNominations: seedCharacterNominations,
       engagementSettings: seedEngagementSettings,
       teacherAssignments: seedTeacherAssignments,
+      people: JSON.parse(JSON.stringify(seedPeople)) as PortalPerson[],
       paymentPublicConfig: seedPaymentPublicConfig,
       setTeacherAssignments: (items) => set({ teacherAssignments: items }),
       upsertTeacherAssignment: (item) =>
@@ -2368,6 +2404,15 @@ export const useDataStore = create<DataState>()(
             return [...rest, item];
           })(),
         }),
+      upsertPerson: (data) => {
+        const list = get().people;
+        const idx = list.findIndex((p) => p.id === data.id || p.email.toLowerCase() === data.email.toLowerCase());
+        if (idx === -1) { set({ people: [data, ...list] }); return; }
+        const next = [...list];
+        next[idx] = { ...next[idx], ...data };
+        set({ people: next });
+      },
+      removePerson: (id) => set({ people: get().people.filter((p) => p.id !== id) }),
       setPaymentPublicConfig: (config) => set({ paymentPublicConfig: config }),
       enquiries: seedEnquiries,
       submitApplication: (data) => {
@@ -2407,6 +2452,8 @@ export const useDataStore = create<DataState>()(
         };
         set({ students: [student, ...get().students] });
       },
+      updateStudent: (id, data) => set({ students: get().students.map((s) => (s.id === id ? { ...s, ...data } : s)) }),
+      removeStudent: (id) => set({ students: get().students.filter((s) => s.id !== id) }),
       recordPayment: ({ studentId, amount, method, term, reference }) => {
         const student = get().students.find((s) => s.id === studentId);
         if (!student) return;
