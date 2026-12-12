@@ -231,7 +231,7 @@ export default function PortalLms() {
       </Panel>
 
       <div className="rounded-2xl border border-brand-gold/40 bg-brand-cream p-5">
-        <h2 className="text-sm font-bold text-brand-ink">How the LMS works</h2>
+        <h2 className="text-sm font-bold text-brand-ink">How Learning works</h2>
         <p className="mt-1.5 text-[13px] leading-6 text-slate-600">
           Teachers publish notes, videos, assignments, quizzes and practice tests to a class. Students and parents see
           only the materials for their class. Submissions and grading connect to the same student record used by results

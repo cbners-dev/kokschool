@@ -49,17 +49,25 @@ export default function PortalStudents() {
   const [division, setDivision] = useState<'ALL' | DivisionKey>(
     user?.division === 'ALL' ? 'ALL' : (user?.division ?? 'ALL'),
   );
+  const [classFilter, setClassFilter] = useState('ALL');
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState<Student | null>(null);
   const [form, setForm] = useState(emptyStudent);
 
   const myTeacherAssignment = getTeacherAssignment(teacherAssignments, user?.id);
   const myTeacherClasses = teacherClassNames(myTeacherAssignment);
+  const classOptions = useMemo(() => {
+    const pool = students.filter((st) => (user ? canAccessDivision(user.division, st.division) : false))
+      .filter((st) => (division === 'ALL' ? true : st.division === division))
+      .filter((st) => (user?.role === 'TEACHER' && myTeacherClasses.length > 0 ? myTeacherClasses.includes(st.className) : true));
+    return [...new Set(pool.map((st) => st.className))].sort();
+  }, [students, user, division, myTeacherClasses]);
 
   const visible = useMemo(() => {
     return students
       .filter((s) => (user ? canAccessDivision(user.division, s.division) : false))
       .filter((s) => (division === 'ALL' ? true : s.division === division))
+      .filter((s) => (classFilter === 'ALL' ? true : s.className === classFilter))
       .filter((s) => {
         if (user?.role === 'TEACHER' && myTeacherClasses.length > 0) {
           return myTeacherClasses.includes(s.className);
@@ -72,7 +80,7 @@ export default function PortalStudents() {
         return `${s.firstName} ${s.surname} ${s.admissionNo} ${s.className} ${s.guardianName}`.toLowerCase().includes(q);
       })
       .sort((a, b) => a.surname.localeCompare(b.surname));
-  }, [students, user, division, search, myTeacherClasses]);
+  }, [students, user, division, classFilter, search, myTeacherClasses]);
 
   const canAdd = canManage(user?.role, 'students');
   const showFees = canAccessFeature(user?.role, 'fees');
@@ -122,13 +130,19 @@ export default function PortalStudents() {
               className={`${fieldClass} pl-10`}
             />
           </div>
-          {user?.division === 'ALL' && (
-            <select value={division} onChange={(e) => setDivision(e.target.value as typeof division)} className={`${fieldClass} sm:w-56`}>
-              <option value="ALL">Both divisions</option>
-              <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-              <option value="HIGH_SCHOOL">High School</option>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            {user?.division === 'ALL' && (
+              <select value={division} onChange={(e) => { setDivision(e.target.value as typeof division); setClassFilter('ALL'); }} className={`${fieldClass} sm:w-56`}>
+                <option value="ALL">Both divisions</option>
+                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
+                <option value="HIGH_SCHOOL">High School</option>
+              </select>
+            )}
+            <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className={`${fieldClass} sm:w-52`}>
+              <option value="ALL">All classes</option>
+              {classOptions.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-          )}
+          </div>
         </div>
 
         <div className="overflow-x-auto">

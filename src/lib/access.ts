@@ -234,7 +234,7 @@ export const STAFF_PERMISSION_ROWS: Array<{
     allowed: rolesFor('attendance'),
   },
   {
-    area: 'Learning (LMS)',
+    area: 'Learning',
     description: 'Notes, videos, assignments and quizzes',
     allowed: rolesFor('lms'),
   },
