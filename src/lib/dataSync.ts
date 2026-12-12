@@ -128,6 +128,7 @@ function applyRows(rows: Row[]) {
   if (settings.has('pointsConfig')) patch.pointsConfig = settings.get('pointsConfig');
   if (settings.has('engagementSettings')) patch.engagementSettings = settings.get('engagementSettings');
   if (settings.has('paymentPublicConfig')) patch.paymentPublicConfig = settings.get('paymentPublicConfig');
+  if (settings.has('teacherAssignments')) patch.teacherAssignments = settings.get('teacherAssignments');
 
   suppress = true;
   useDataStore.setState(patch as unknown as Partial<DataState>);
@@ -207,6 +208,7 @@ export function resetDataToSeed() {
   patch.pointsConfig = clone(SEED_SETTINGS.pointsConfig);
   patch.engagementSettings = clone(SEED_SETTINGS.engagementSettings);
   patch.paymentPublicConfig = clone(SEED_SETTINGS.paymentPublicConfig);
+  patch.teacherAssignments = clone(SEED_SETTINGS.teacherAssignments);
 
   suppress = true;
   useDataStore.setState(patch as unknown as Partial<DataState>);
@@ -326,6 +328,9 @@ function handleChange(state: DataState, prev: DataState) {
     }
     if (state.paymentPublicConfig !== prev.paymentPublicConfig) {
       enqueue(settingsRow('paymentPublicConfig', state.paymentPublicConfig));
+    }
+    if (state.teacherAssignments !== prev.teacherAssignments) {
+      enqueue(settingsRow('teacherAssignments', state.teacherAssignments));
     }
   }
 }

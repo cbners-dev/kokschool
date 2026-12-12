@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -9,7 +9,7 @@ import { fieldClass } from '@/components/portal/ui';
 export default function PortalLogin() {
   const { login, isAuthenticated } = useAuthStore();
   const navigate = useNavigate();
-  const location = useLocation() as { state?: { from?: string } };
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -17,7 +17,7 @@ export default function PortalLogin() {
   const [submitting, setSubmitting] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to={location.state?.from ?? '/portal'} replace />;
+    return <Navigate to="/portal" replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -30,7 +30,7 @@ export default function PortalLogin() {
       setError(result.error ?? 'Unable to sign in.');
       return;
     }
-    navigate(location.state?.from ?? '/portal', { replace: true });
+    navigate('/portal', { replace: true });
   };
 
   const quickFill = (accountEmail: string, accountPassword: string) => {

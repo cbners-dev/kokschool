@@ -5,6 +5,8 @@ import {
   canAccessDivision,
   divisionName,
   fullName,
+  getTeacherAssignment,
+  teacherClassNames,
   useDataStore,
   type DivisionKey,
   type TimetableSlot,
@@ -34,7 +36,7 @@ const emptySlot = {
 
 export default function PortalTimetable() {
   const user = useAuthStore((s) => s.user);
-  const { students, timetable, addTimetableSlot, removeTimetableSlot } = useDataStore();
+  const { students, timetable, addTimetableSlot, removeTimetableSlot, teacherAssignments } = useDataStore();
   const [selectedClass, setSelectedClass] = useState<string>('');
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(emptySlot);
@@ -42,11 +44,17 @@ export default function PortalTimetable() {
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const canManage = canManageFeature(user?.role, 'timetable');
 
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];
     if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    return students.filter((s) => {
+      if (!canAccessDivision(user.division, s.division)) return false;
+      if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
+      return true;
+    });
+  }, [students, user, isFamily, myClasses]);
 
   const classes = useMemo(
     () => [...new Set(scopedStudents.map((s) => s.className))].sort(),

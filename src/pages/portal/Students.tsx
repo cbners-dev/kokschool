@@ -7,7 +7,9 @@ import {
   feeBalance,
   feeStatus,
   fullName,
+  getTeacherAssignment,
   naira,
+  teacherClassNames,
   useDataStore,
   type DivisionKey,
   type Student,
@@ -42,7 +44,7 @@ const emptyStudent = {
 
 export default function PortalStudents() {
   const user = useAuthStore((s) => s.user);
-  const { students, addStudent, attendance, results } = useDataStore();
+  const { students, addStudent, attendance, results, teacherAssignments } = useDataStore();
   const [search, setSearch] = useState('');
   const [division, setDivision] = useState<'ALL' | DivisionKey>(
     user?.division === 'ALL' ? 'ALL' : (user?.division ?? 'ALL'),
@@ -51,17 +53,26 @@ export default function PortalStudents() {
   const [selected, setSelected] = useState<Student | null>(null);
   const [form, setForm] = useState(emptyStudent);
 
+  const myTeacherAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myTeacherClasses = teacherClassNames(myTeacherAssignment);
+
   const visible = useMemo(() => {
     return students
       .filter((s) => (user ? canAccessDivision(user.division, s.division) : false))
       .filter((s) => (division === 'ALL' ? true : s.division === division))
+      .filter((s) => {
+        if (user?.role === 'TEACHER' && myTeacherClasses.length > 0) {
+          return myTeacherClasses.includes(s.className);
+        }
+        return true;
+      })
       .filter((s) => {
         const q = search.trim().toLowerCase();
         if (!q) return true;
         return `${s.firstName} ${s.surname} ${s.admissionNo} ${s.className} ${s.guardianName}`.toLowerCase().includes(q);
       })
       .sort((a, b) => a.surname.localeCompare(b.surname));
-  }, [students, user, division, search]);
+  }, [students, user, division, search, myTeacherClasses]);
 
   const canAdd = canManage(user?.role, 'students');
   const showFees = canAccessFeature(user?.role, 'fees');
@@ -80,7 +91,7 @@ export default function PortalStudents() {
   const selectedResult = selected ? results.find((r) => r.studentId === selected.id) : undefined;
   const selectedAverage = selectedResult
     ? Math.round(
-        (selectedResult.subjects.reduce((n, s) => n + s.ca + s.exam, 0) / selectedResult.subjects.length) * 10,
+        (selectedResult.subjects.reduce((n, s) => n + ((s.ca1 ?? 0) + (s.ca2 ?? 0) + (s.ca3 ?? 0) + (s.ca ?? 0)) + (s.exam ?? 0), 0) / selectedResult.subjects.length) * 10,
       ) / 10
     : null;
 
@@ -275,7 +286,7 @@ export default function PortalStudents() {
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Best subject</p>
                     <p className="mt-0.5 truncate text-sm font-bold text-brand-ink">
-                      {[...selectedResult.subjects].sort((a, b) => b.ca + b.exam - (a.ca + a.exam))[0]?.subject}
+                      {[...selectedResult.subjects].sort((a, b) => (((b.ca1??0)+(b.ca2??0)+(b.ca3??0)+(b.ca??0))+(b.exam??0)) - (((a.ca1??0)+(a.ca2??0)+(a.ca3??0)+(a.ca??0))+(a.exam??0)))[0]?.subject}
                     </p>
                   </div>
                 </div>

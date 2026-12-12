@@ -29,6 +29,7 @@ export interface PortalUser {
   phone?: string;
   title?: string;
   avatarUrl?: string;
+  signatureUrl?: string;
   linkedStudentIds?: string[];
 }
 
@@ -295,6 +296,7 @@ type ProfileRow = {
   title: string | null;
   phone: string | null;
   avatar_url: string | null;
+  signature_url: string | null;
   linked_student_ids: string[] | null;
 };
 
@@ -309,6 +311,7 @@ function profileToUser(row: ProfileRow): PortalUser {
     phone: row.phone ?? undefined,
     title: row.title ?? undefined,
     avatarUrl: row.avatar_url ?? undefined,
+    signatureUrl: row.signature_url ?? undefined,
     linkedStudentIds: row.linked_student_ids ?? [],
   };
 }
@@ -316,7 +319,7 @@ function profileToUser(row: ProfileRow): PortalUser {
 /** Build a usable portal user from Supabase auth metadata when the profiles
  *  row is not readable yet (e.g. right after account creation). */
 function userFromAuthUser(authUser: User): PortalUser | null {
-  const meta = (authUser.user_metadata ?? {}) as Partial<PortalUser> & { role?: Role; avatarUrl?: string };
+  const meta = (authUser.user_metadata ?? {}) as Partial<PortalUser> & { role?: Role; avatarUrl?: string; signatureUrl?: string };
   if (!meta.role || !authUser.email) return null;
   return {
     id: authUser.id,
@@ -327,6 +330,7 @@ function userFromAuthUser(authUser: User): PortalUser | null {
     division: meta.division ?? 'ALL',
     title: meta.title,
     avatarUrl: meta.avatarUrl,
+    signatureUrl: meta.signatureUrl,
     phone: meta.phone,
     linkedStudentIds: meta.linkedStudentIds ?? [],
   };
@@ -420,7 +424,7 @@ export const useAuthStore = create<AuthState>()(
           void Promise.resolve(
             supabase
               .from('profiles')
-              .update({ name: next.name, title: next.title ?? null, phone: next.phone ?? null, avatar_url: next.avatarUrl ?? null })
+              .update({ name: next.name, title: next.title ?? null, phone: next.phone ?? null, avatar_url: next.avatarUrl ?? null, signature_url: next.signatureUrl ?? null })
               .eq('id', next.id),
           ).then(({ error }) => {
             if (error) console.warn('[auth] profile update failed:', error.message);

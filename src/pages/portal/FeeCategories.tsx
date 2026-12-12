@@ -44,6 +44,7 @@ interface Draft {
   amount: string;
   isActive: boolean;
   description: string;
+  resultGatePercent: string;
 }
 
 const blankDraft = (division: 'ALL' | DivisionKey = 'ALL'): Draft => ({
@@ -55,6 +56,7 @@ const blankDraft = (division: 'ALL' | DivisionKey = 'ALL'): Draft => ({
   amount: '',
   isActive: true,
   description: '',
+  resultGatePercent: '',
 });
 
 export default function PortalFeeCategories() {
@@ -115,6 +117,7 @@ export default function PortalFeeCategories() {
       amount: String(category.amount),
       isActive: category.isActive,
       description: category.description ?? '',
+      resultGatePercent: category.resultGatePercent != null ? String(category.resultGatePercent) : '',
     });
 
   const flash = (message: string) => {
@@ -210,7 +213,7 @@ export default function PortalFeeCategories() {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {[
           { label: 'Categories', value: String(scoped.length), icon: Tags, tone: 'text-brand-ink' },
           { label: 'Active', value: String(active.length), icon: Power, tone: 'text-emerald-600' },
@@ -227,14 +230,14 @@ export default function PortalFeeCategories() {
             tone: 'text-brand-red',
           },
         ].map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
+          <div key={kpi.label} className="rounded-2xl border border-black/5 bg-white p-3 sm:p-4 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{kpi.label}</p>
-                <p className={cn('mt-1.5 truncate font-display text-xl font-bold', kpi.tone)}>{kpi.value}</p>
+                <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400 leading-tight">{kpi.label}</p>
+                <p className={cn('mt-1 sm:mt-1.5 truncate font-display text-base sm:text-xl font-bold', kpi.tone)}>{kpi.value}</p>
               </div>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-400">
-                <kpi.icon className="h-4 w-4" />
+              <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-400">
+                <kpi.icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </span>
             </div>
           </div>
@@ -308,6 +311,7 @@ export default function PortalFeeCategories() {
                   <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Division</th>
                   <th className="px-4 py-3">Amount</th>
+                  <th className="px-4 py-3">Result gate</th>
                   <th className="px-4 py-3">Status</th>
                   {canEdit && <th className="px-4 py-3 text-right">Actions</th>}
                 </tr>
@@ -330,6 +334,13 @@ export default function PortalFeeCategories() {
                       {category.division ? divisionName(category.division) : 'Both divisions'}
                     </td>
                     <td className="px-4 py-3 font-semibold text-brand-ink">{naira(category.amount)}</td>
+                    <td className="px-4 py-3 text-slate-500">
+                      {category.resultGatePercent != null ? (
+                        <span className="font-semibold text-brand-ink">{category.resultGatePercent}% <span className="font-normal text-slate-400">({naira(Math.round((category.amount * category.resultGatePercent) / 100))})</span></span>
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       <Badge tone={category.isActive ? 'emerald' : 'slate'}>
                         {category.isActive ? 'Active' : 'Inactive'}

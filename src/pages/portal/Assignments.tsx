@@ -14,6 +14,8 @@ import { useAuthStore } from '@/store/useAuthStore';
 import {
   canAccessDivision,
   fullName,
+  getTeacherAssignment,
+  teacherClassNames,
   useDataStore,
   type Assignment,
   type DivisionKey,
@@ -68,6 +70,7 @@ export default function PortalAssignments() {
     gradeSubmission,
     pointEntries,
     awardBadge,
+    teacherAssignments,
   } = useDataStore();
 
   const [search, setSearch] = useState('');
@@ -86,11 +89,17 @@ export default function PortalAssignments() {
   const canManage =
     user?.role === 'TEACHER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];
     if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    return students.filter((s) => {
+      if (!canAccessDivision(user.division, s.division)) return false;
+      if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
+      return true;
+    });
+  }, [students, user, isFamily, myClasses]);
 
   const activeStudent = isFamily
     ? scopedStudents.find((s) => s.id === familyStudentId) ?? scopedStudents[0] ?? null
@@ -101,8 +110,12 @@ export default function PortalAssignments() {
   const scopedAssignments = useMemo(() => {
     if (!user) return [];
     if (isFamily) return assignments.filter((a) => classSet.has(a.className));
-    return assignments.filter((a) => canAccessDivision(user.division, a.division));
-  }, [assignments, user, isFamily, classSet]);
+    return assignments.filter((a) => {
+      if (!canAccessDivision(user.division, a.division)) return false;
+      if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(a.className);
+      return true;
+    });
+  }, [assignments, user, isFamily, classSet, myClasses]);
 
   const classes = useMemo(
     () => [...new Set(scopedStudents.map((s) => s.className))].sort(),

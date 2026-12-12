@@ -93,7 +93,7 @@ export function NotificationBell({
         <div
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-black/5 bg-white shadow-2xl"
+          className="fixed left-1/2 top-[4.5rem] z-50 w-[min(calc(100vw-2rem),380px)] -translate-x-1/2 overflow-hidden rounded-xl border border-black/5 bg-white shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px] sm:translate-x-0"
         >
           <div className="flex items-center justify-between gap-2 border-b border-black/5 px-3.5 py-3">
             <div>

@@ -54,6 +54,7 @@ const FEATURE_ROUTES = {
   students: '/portal/students',
   fees: '/portal/fees',
   'fee-categories': '/portal/fee-categories',
+  'payment-settings': '/portal/payment-settings',
   library: '/portal/library',
   lms: '/portal/lms',
   timetable: '/portal/timetable',
@@ -82,6 +83,7 @@ const FEATURE_COPY = {
   messages: ['Enquiries'],
   admissions: ['Review admissions', 'OPEN APPLICATIONS'],
   'fee-categories': ['Fee Categories'],
+  'payment-settings': ['Payment Settings', 'Payment settings'],
   results: ['Report cards', 'Report card'],
   attendance: ['Mark attendance', 'ATTENDANCE RATE'],
   quizzes: ['Weekly Quiz', 'QUIZZES OPEN'],
@@ -194,14 +196,33 @@ async function login(email) {
   await sleep(400);
 }
 
+async function expandAllGroups() {
+  // Sidebar groups are collapsible and may be collapsed on fresh load.
+  // Expand them so the audit can read every nav link.
+  for (let i = 0; i < 12; i += 1) {
+    const clicked = await evaluate(`(() => {
+      const btn = [...document.querySelectorAll('aside nav button[aria-expanded="false"]')][0];
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`);
+    if (!clicked) break;
+    await sleep(120);
+  }
+}
+
 async function snapshot() {
+  await expandAllGroups();
   return evaluate(`(() => {
-    const links = [...document.querySelectorAll('aside nav a')].map((a) => ({
+    const links = [...document.querySelectorAll('aside a[href^="/portal"]')].map((a) => ({
       text: a.textContent.trim(),
       href: a.getAttribute('href') || '',
     })).filter((link) => link.text);
+    // de-dupe by href (dashboard can appear in multiple places defensively)
+    const seen = new Set();
+    const unique = links.filter((l) => (seen.has(l.href) ? false : (seen.add(l.href), true)));
     const main = document.querySelector('main')?.innerText ?? '';
-    return { links, main };
+    return { links: unique, main };
   })()`);
 }
 

@@ -1,8 +1,9 @@
-import { ShieldCheck, UserCog } from 'lucide-react';
-import { useDataStore } from '@/store/useDataStore';
-import { DEMO_ACCOUNTS, DIVISION_LABELS, ROLE_LABELS } from '@/store/useAuthStore';
-import { Badge, Panel } from '@/components/portal/ui';
-import { STAFF_PERMISSION_ROWS } from '@/lib/access';
+import { useState } from 'react';
+import { Save, ShieldCheck, UserCog } from 'lucide-react';
+import { useDataStore, teacherClassNames } from '@/store/useDataStore';
+import { DEMO_ACCOUNTS, DIVISION_LABELS, ROLE_LABELS, useAuthStore } from '@/store/useAuthStore';
+import { Badge, Field, Panel, fieldClass } from '@/components/portal/ui';
+import { STAFF_PERMISSION_ROWS, canManage } from '@/lib/access';
 
 const staffColumns = [
   { role: 'ADMIN', label: 'Admin' },
@@ -13,7 +14,22 @@ const staffColumns = [
 ] as const;
 
 export default function PortalTeam() {
-  const { students } = useDataStore();
+  const user = useAuthStore((s) => s.user);
+  const { students, teacherAssignments, upsertTeacherAssignment } = useDataStore();
+  const canEdit = canManage(user?.role, 'team');
+  const teachers = DEMO_ACCOUNTS.filter((a) => a.user.role === 'TEACHER');
+  const [drafts, setDrafts] = useState<Record<string, { className: string; subjects: string }>>({});
+  const [msg, setMsg] = useState('');
+
+  const getDraft = (userId: string) => {
+    if (drafts[userId]) return drafts[userId];
+    const current = teacherAssignments.find((a) => a.userId === userId);
+    const names = teacherClassNames(current);
+    return {
+      className: names.join(', '),
+      subjects: (current?.subjects ?? []).join(', '),
+    };
+  };
 
   return (
     <div className="space-y-5">
@@ -68,7 +84,47 @@ export default function PortalTeam() {
         </div>
       </Panel>
 
-      <Panel title="Role permissions" description="What each staff role can access in the portal" action={<ShieldCheck className="h-4 w-4 text-slate-400" />} bodyClassName="p-0">
+      <Panel title="Teacher class/subject assignments" description="Primary teachers are class-based (one class). Secondary teachers are subject-based (classes + subjects). This controls which students and result subjects a teacher can manage." bodyClassName="p-4">
+        {msg && <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{msg}</div>}
+        <div className="space-y-3">
+          {teachers.map((t) => {
+            const d = getDraft(t.user.id);
+            const isPrimary = t.user.division === 'NURSERY_PRIMARY';
+            return (
+              <div key={t.user.id} className="rounded-xl border border-black/5 bg-slate-50/60 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold text-brand-ink">{t.user.name}</p>
+                    <p className="text-[11px] text-slate-500">{DIVISION_LABELS[t.user.division]} • {t.email}</p>
+                  </div>
+                  <Badge tone={isPrimary ? 'gold' : 'slate'}>{isPrimary ? 'Class teacher' : 'Subject teacher'}</Badge>
+                </div>
+                <div className="mt-3 grid gap-3 md:grid-cols-[280px_1fr_auto]">
+                  <Field label={isPrimary ? 'Assigned class' : 'Assigned classes (comma-separated)'} hint={isPrimary ? 'One class only for primary class teachers.' : 'Example: JSS 1, JSS 2, SSS 1'}>
+                    <input className={fieldClass} disabled={!canEdit} value={d.className} onChange={(e)=>setDrafts((p)=>({ ...p, [t.user.id]: { ...getDraft(t.user.id), className: e.target.value } }))} placeholder={isPrimary ? 'Primary 3' : 'JSS 1, JSS 2, SSS 1'} />
+                  </Field>
+                  <Field label={isPrimary ? 'Subjects (leave blank = class teacher)' : 'Subjects (comma-separated)'} hint={isPrimary ? 'Primary class teacher can record all subjects for the class.' : 'Example: Mathematics, Further Mathematics'}>
+                    <input className={fieldClass} disabled={!canEdit} value={d.subjects} onChange={(e)=>setDrafts((p)=>({ ...p, [t.user.id]: { ...getDraft(t.user.id), subjects: e.target.value } }))} placeholder={isPrimary ? 'Leave blank' : 'Mathematics, English Language'} />
+                  </Field>
+                  <div className="flex items-end">
+                    <button type="button" disabled={!canEdit} className="btn-primary !py-2.5 text-[12px] disabled:opacity-50" onClick={()=>{
+                      const draft = getDraft(t.user.id);
+                      const classNames = draft.className.split(',').map((x)=>x.trim()).filter(Boolean);
+                      const subjects = draft.subjects.split(',').map((x)=>x.trim()).filter(Boolean);
+                      upsertTeacherAssignment({ userId: t.user.id, className: classNames[0], classNames, subjects });
+                      setMsg('Saved assignment for ' + t.user.name + '.');
+                      window.setTimeout(()=>setMsg(''), 3000);
+                    }}><Save className="h-4 w-4" /> Save</button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {!canEdit && <p className="mt-3 text-[11px] text-slate-400">Only admins can change teacher assignments.</p>}
+      </Panel>
+
+            <Panel title="Role permissions" description="What each staff role can access in the portal" action={<ShieldCheck className="h-4 w-4 text-slate-400" />} bodyClassName="p-0">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-center text-xs">
             <thead className="bg-slate-50">

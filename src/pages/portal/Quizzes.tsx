@@ -14,6 +14,8 @@ import { useAuthStore } from '@/store/useAuthStore';
 import {
   canAccessDivision,
   fullName,
+  getTeacherAssignment,
+  teacherClassNames,
   useDataStore,
   type DivisionKey,
 } from '@/store/useDataStore';
@@ -72,6 +74,7 @@ export default function PortalQuizzes() {
     submitQuizAttempt,
     awardBadge,
     pointsConfig,
+    teacherAssignments,
   } = useDataStore();
 
   const [familyStudentId, setFamilyStudentId] = useState<string | null>(null);
@@ -91,11 +94,17 @@ export default function PortalQuizzes() {
   const canManage =
     user?.role === 'TEACHER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];
     if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    return students.filter((s) => {
+      if (!canAccessDivision(user.division, s.division)) return false;
+      if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
+      return true;
+    });
+  }, [students, user, isFamily, myClasses]);
 
   const activeStudent = isFamily
     ? scopedStudents.find((s) => s.id === familyStudentId) ?? scopedStudents[0] ?? null
@@ -106,8 +115,12 @@ export default function PortalQuizzes() {
   const scopedQuizzes = useMemo(() => {
     if (!user) return [];
     if (isFamily) return quizzes.filter((quiz) => classSet.has(quiz.className));
-    return quizzes.filter((quiz) => canAccessDivision(user.division, quiz.division));
-  }, [quizzes, user, isFamily, classSet]);
+    return quizzes.filter((quiz) => {
+      if (!canAccessDivision(user.division, quiz.division)) return false;
+      if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(quiz.className);
+      return true;
+    });
+  }, [quizzes, user, isFamily, classSet, myClasses]);
 
   const selectedQuiz =
     scopedQuizzes.find((quiz) => quiz.id === selectedQuizId) ?? scopedQuizzes[0] ?? null;

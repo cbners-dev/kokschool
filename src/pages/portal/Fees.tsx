@@ -337,7 +337,7 @@ export default function PortalFees() {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {[
           { label: 'Total billed', value: naira(billed), tone: 'text-brand-ink' },
           { label: 'Collected', value: naira(paid), tone: 'text-emerald-600' },

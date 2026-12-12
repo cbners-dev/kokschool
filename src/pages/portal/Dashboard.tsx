@@ -36,7 +36,9 @@ import {
   divisionName,
   feeBalance,
   feeStatus,
+  getTeacherAssignment,
   naira,
+  teacherClassNames,
   useDataStore,
 } from '@/store/useDataStore';
 import { Badge, statusTone } from '@/components/portal/ui';
@@ -64,18 +66,25 @@ export default function PortalDashboard() {
     readingSubmissions,
     timetable,
     results,
+    teacherAssignments,
   } = useDataStore();
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
 
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];
     if (isFamily) {
       const linked = user.linkedStudentIds ?? [];
       return students.filter((s) => linked.includes(s.id));
     }
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    return students.filter((s) => {
+      if (!canAccessDivision(user.division, s.division)) return false;
+      if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
+      return true;
+    });
+  }, [students, user, isFamily, myClasses]);
 
   const scopedIds = useMemo(() => new Set(scopedStudents.map((s) => s.id)), [scopedStudents]);
 
@@ -174,7 +183,7 @@ export default function PortalDashboard() {
         const termResult = results.find((result) => result.studentId === student.id);
         const termAverage = termResult?.subjects.length
           ? Math.round(
-              termResult.subjects.reduce((sum, subject) => sum + subject.ca + subject.exam, 0) /
+              termResult.subjects.reduce((sum, subject) => sum + ((subject.ca1 ?? 0) + (subject.ca2 ?? 0) + (subject.ca3 ?? 0) + (subject.ca ?? 0)) + (subject.exam ?? 0), 0) /
                 termResult.subjects.length,
             )
           : null;
@@ -375,7 +384,7 @@ export default function PortalDashboard() {
       </section>
 
       {/* KPI cards */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {isFamily ? (
           <>
             <Kpi label={user.role === 'PARENT' ? 'Children enrolled' : 'My class'} value={scopedStudents.length} hint={scopedStudents.map((s) => s.className).join(', ') || '—'} icon={<Users className="h-5 w-5" />} tone="gold" />
@@ -517,7 +526,7 @@ export default function PortalDashboard() {
           </div>
         </section>
       ) : engagementCards.length > 0 ? (
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           {engagementCards.slice(0, 4).map((card) => (
             <EngagementCard
               key={card.to + card.label}
@@ -820,7 +829,7 @@ export default function PortalDashboard() {
 
       {/* Quick actions */}
       {quickLinks.length > 0 && (
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           {quickLinks.slice(0, 4).map((action) => (
             <Link
               key={action.to}

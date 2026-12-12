@@ -30,6 +30,7 @@ create table if not exists public.profiles (
   title text,
   phone text,
   avatar_url text,
+  signature_url text,
   linked_student_ids text[] not null default '{}',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -45,6 +46,7 @@ alter table public.profiles add constraint profiles_role_check check (
   )
 );
 
+alter table public.profiles add column if not exists signature_url text;
 alter table public.profiles enable row level security;
 
 -- ---------------------------------------------------------------------------
@@ -319,7 +321,7 @@ create policy profiles_update on public.profiles
 -- Users may only change their own display fields. Role, division and linked
 -- children remain under administrator control (via service role / SQL).
 revoke update on public.profiles from authenticated;
-grant update (name, title, phone, avatar_url) on public.profiles to authenticated;
+grant update (name, title, phone, avatar_url, signature_url) on public.profiles to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 5. RLS policies for documents

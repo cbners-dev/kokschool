@@ -247,6 +247,8 @@ export interface FeeCategory {
   amount: number;
   isActive: boolean;
   description?: string;
+  /** Minimum % of this category's amount the student must have paid (overall) before result access is allowed. */
+  resultGatePercent?: number;
 }
 
 export interface Competition {
@@ -318,6 +320,13 @@ export interface EngagementSettings {
   tutor: string;
   competitions: string;
   kingdomBuilders: string;
+}
+
+export interface TeacherAssignment {
+  userId: string;
+  className?: string;
+  classNames?: string[];
+  subjects?: string[];
 }
 
 export type PaymentGatewayMode = 'test' | 'live';
@@ -398,8 +407,23 @@ export interface LibraryResource {
 
 export interface SubjectResult {
   subject: string;
-  ca: number;
+  /** Legacy single-CA score (kept for backward compatibility). */
+  ca?: number;
+  ca1?: number;
+  ca2?: number;
+  ca3?: number;
   exam: number;
+}
+
+export function subjectCA(result: SubjectResult): number {
+  if (result.ca1 != null || result.ca2 != null || result.ca3 != null) {
+    return (result.ca1 ?? 0) + (result.ca2 ?? 0) + (result.ca3 ?? 0);
+  }
+  return result.ca ?? 0;
+}
+
+export function subjectTotal(result: SubjectResult): number {
+  return subjectCA(result) + (result.exam ?? 0);
 }
 
 export interface TermResult {
@@ -463,7 +487,10 @@ interface DataState {
   characterEntries: CharacterEntry[];
   characterNominations: CharacterNomination[];
   engagementSettings: EngagementSettings;
+  teacherAssignments: TeacherAssignment[];
   paymentPublicConfig: PaymentPublicConfig;
+  setTeacherAssignments: (items: TeacherAssignment[]) => void;
+  upsertTeacherAssignment: (item: TeacherAssignment) => void;
   setPaymentPublicConfig: (config: PaymentPublicConfig) => void;
   submitApplication: (
     data: Omit<AdmissionApplication, 'id' | 'reference' | 'status' | 'submittedAt'> & {
@@ -491,6 +518,7 @@ interface DataState {
   recordAttendance: (studentId: string, status: 'present' | 'absent' | 'late') => void;
   addMaterial: (data: Omit<LearningMaterial, 'id' | 'createdAt'>) => void;
   removeMaterial: (id: string) => void;
+  upsertTermResult: (data: { studentId: string; session: string; term: string; className: string; subjects: SubjectResult[]; published?: boolean }) => void;
   addTimetableSlot: (data: Omit<TimetableSlot, 'id'>) => void;
   removeTimetableSlot: (id: string) => void;
   addAssignment: (data: Omit<Assignment, 'id' | 'publishedAt'>) => void;
@@ -2283,11 +2311,20 @@ export const seedPaymentPublicConfig: PaymentPublicConfig = {
   enabled: false,
 };
 
+const seedTeacherAssignments: TeacherAssignment[] = [
+  { userId: 'usr-primary-teacher1', className: 'Primary 3', classNames: ['Primary 3'], subjects: [] },
+  { userId: 'usr-primary-teacher2', className: 'Primary 4', classNames: ['Primary 4'], subjects: [] },
+  { userId: 'usr-secondary-teacher1', classNames: ['JSS 1', 'JSS 2', 'JSS 3', 'SSS 1', 'SSS 2', 'SSS 3'], subjects: ['Mathematics'] },
+  { userId: 'usr-secondary-teacher2', classNames: ['JSS 1', 'JSS 2', 'JSS 3', 'SSS 1', 'SSS 2', 'SSS 3'], subjects: ['English Language'] },
+  { userId: 'usr-teacher', classNames: ['JSS 1', 'JSS 2', 'JSS 3', 'SSS 1', 'SSS 2', 'SSS 3'], subjects: ['Basic Science', 'Biology', 'Physics', 'Chemistry', 'Computer Science'] },
+];
+
 export const SEED_SETTINGS = {
   pointsConfig: seedPointsConfig,
   engagementSettings: seedEngagementSettings,
   paymentPublicConfig: seedPaymentPublicConfig,
-} as const;
+  teacherAssignments: seedTeacherAssignments,
+};
 
 export const useDataStore = create<DataState>()(
   persist(
@@ -2321,7 +2358,16 @@ export const useDataStore = create<DataState>()(
       characterEntries: seedCharacterEntries,
       characterNominations: seedCharacterNominations,
       engagementSettings: seedEngagementSettings,
+      teacherAssignments: seedTeacherAssignments,
       paymentPublicConfig: seedPaymentPublicConfig,
+      setTeacherAssignments: (items) => set({ teacherAssignments: items }),
+      upsertTeacherAssignment: (item) =>
+        set({
+          teacherAssignments: (() => {
+            const rest = get().teacherAssignments.filter((t) => t.userId !== item.userId);
+            return [...rest, item];
+          })(),
+        }),
       setPaymentPublicConfig: (config) => set({ paymentPublicConfig: config }),
       enquiries: seedEnquiries,
       submitApplication: (data) => {
@@ -2467,6 +2513,45 @@ export const useDataStore = create<DataState>()(
       },
       removeMaterial: (id) =>
         set({ materials: get().materials.filter((m) => m.id !== id) }),
+      upsertTermResult: ({ studentId, session, term, className, subjects, published }) => {
+        const existing = get().results.find(
+          (r) => r.studentId === studentId && r.session === session && r.term === term,
+        );
+        const cleanSubjects = subjects
+          .filter((s) => s.subject.trim())
+          .map((s) => ({
+            subject: s.subject.trim(),
+            ca1: Math.max(0, Math.min(10, Number(s.ca1 ?? 0))),
+            ca2: Math.max(0, Math.min(10, Number(s.ca2 ?? 0))),
+            ca3: Math.max(0, Math.min(10, Number(s.ca3 ?? 0))),
+            exam: Math.max(0, Math.min(70, Number(s.exam ?? 0))),
+          }));
+        if (existing) {
+          set({
+            results: get().results.map((r) =>
+              r.id === existing.id
+                ? {
+                    ...r,
+                    className,
+                    subjects: cleanSubjects,
+                    publishedAt: published ? (r.publishedAt ?? new Date().toISOString()) : undefined,
+                  }
+                : r,
+            ),
+          });
+          return;
+        }
+        const result: TermResult = {
+          id: `result-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          studentId,
+          session,
+          term,
+          className,
+          subjects: cleanSubjects,
+          publishedAt: published ? new Date().toISOString() : undefined,
+        };
+        set({ results: [...get().results, result] });
+      },
       addTimetableSlot: (data) =>
         set({ timetable: [...get().timetable, { ...data, id: `tt-${Date.now()}` }] }),
       removeTimetableSlot: (id) =>
@@ -2769,6 +2854,69 @@ export function autoScore(
     }
   }
   return { score, total, correct };
+}
+
+export function averageScore(result: TermResult) {
+  if (!result.subjects.length) return 0;
+  const total = result.subjects.reduce((sum, subject) => sum + subjectTotal(subject), 0);
+  return Math.round((total / result.subjects.length) * 10) / 10;
+}
+
+export function applicableFeeCategories(categories: FeeCategory[], student: Student): FeeCategory[] {
+  return categories.filter((c) => {
+    if (!c.isActive) return false;
+    if (c.division && c.division !== student.division) return false;
+    if (c.className && c.className !== student.className) return false;
+    return true;
+  });
+}
+
+export function resultAccessGate(
+  categories: FeeCategory[],
+  student: Student,
+  totalPaid: number,
+): { allowed: boolean; requiredPercent?: number; requiredAmount?: number; totalBilled: number; shortfall: number; gatedCategoryNames: string[] } {
+  const applicable = applicableFeeCategories(categories, student);
+  const totalBilled = applicable.reduce((sum, c) => sum + c.amount, 0);
+  const gated = applicable.filter((c) => c.resultGatePercent != null && c.resultGatePercent > 0);
+  if (gated.length === 0) {
+    return { allowed: true, totalBilled, shortfall: 0, gatedCategoryNames: [] };
+  }
+  let requiredAmount = 0;
+  for (const c of gated) {
+    const req = Math.round((c.amount * (c.resultGatePercent ?? 0)) / 100);
+    requiredAmount += req;
+  }
+  requiredAmount = Math.min(requiredAmount, totalBilled);
+  const shortfall = Math.max(0, requiredAmount - totalPaid);
+  return {
+    allowed: shortfall <= 0,
+    requiredAmount,
+    totalBilled,
+    shortfall,
+    gatedCategoryNames: gated.map((c) => c.name + ' (' + c.resultGatePercent + '%)'),
+  };
+}
+
+export function getTeacherAssignment(assignments: TeacherAssignment[], userId: string | undefined) {
+  if (!userId) return undefined;
+  return assignments.find((a) => a.userId === userId);
+}
+
+export function teacherClassNames(assignment: TeacherAssignment | undefined): string[] {
+  if (!assignment) return [];
+  const names = [assignment.className, ...(assignment.classNames ?? [])].filter(Boolean) as string[];
+  return [...new Set(names)];
+}
+
+export function teacherCanManageClass(assignment: TeacherAssignment | undefined, className: string, role?: string) {
+  if (!assignment) return true;
+  if (role === 'TEACHER' && !teacherClassNames(assignment).length) return true;
+  return teacherClassNames(assignment).includes(className);
+}
+
+export function teacherSubjects(assignment: TeacherAssignment | undefined): string[] {
+  return (assignment?.subjects ?? []).map((s) => s.trim()).filter(Boolean);
 }
 
 export function gradeFor(total: number): { grade: string; tone: string } {

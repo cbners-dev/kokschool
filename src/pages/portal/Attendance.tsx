@@ -5,6 +5,8 @@ import {
   canAccessDivision,
   divisionName,
   fullName,
+  getTeacherAssignment,
+  teacherClassNames,
   useDataStore,
   type Student,
 } from '@/store/useDataStore';
@@ -14,7 +16,7 @@ import { cn } from '@/lib/cn';
 
 export default function PortalAttendance() {
   const user = useAuthStore((s) => s.user);
-  const { students, attendance, recordAttendance } = useDataStore();
+  const { students, attendance, recordAttendance, teacherAssignments } = useDataStore();
   const [search, setSearch] = useState('');
   const [className, setClassName] = useState('ALL');
   const [notice, setNotice] = useState('');
@@ -22,11 +24,17 @@ export default function PortalAttendance() {
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const canMark = canManageFeature(user?.role, 'attendance');
 
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myClasses = teacherClassNames(myAssignment);
   const scoped = useMemo(() => {
     if (!user) return [];
     if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    return students.filter((s) => {
+      if (!canAccessDivision(user.division, s.division)) return false;
+      if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
+      return true;
+    });
+  }, [students, user, isFamily, myClasses]);
 
   const classes = [...new Set(scoped.map((s) => s.className))].sort();
 

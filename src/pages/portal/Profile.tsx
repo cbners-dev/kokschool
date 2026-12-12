@@ -42,11 +42,14 @@ export default function PortalProfile() {
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [signatureFile, setSignatureFile] = useState<File | null>(null);
+  const [signaturePreview, setSignaturePreview] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [animate, setAnimate] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const sigRef = useRef<HTMLInputElement>(null);
 
   if (!user) return null;
 
@@ -59,7 +62,12 @@ export default function PortalProfile() {
       if (avatarFile) {
         avatarUrl = await fileToAvatarDataUrl(avatarFile);
       }
-      await updateProfile({ name: name.trim() || user.name, phone, avatarUrl });
+      let signatureUrl = user.signatureUrl;
+      if (signatureFile) {
+        signatureUrl = await fileToAvatarDataUrl(signatureFile);
+      }
+      await updateProfile({ name: name.trim() || user.name, phone, avatarUrl, signatureUrl });
+      setSignatureFile(null);
       setAvatarFile(null);
       setSaved(true);
       setAnimate(true);
@@ -209,6 +217,54 @@ export default function PortalProfile() {
                 <p className="text-[11px] text-slate-400">JPG, PNG or WEBP, up to 5 MB.</p>
               </div>
             </Field>
+
+            {(user.role === 'TEACHER' || user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'ADMIN_PRIMARY' || user.role === 'ADMIN_SECONDARY') && (
+              <Field label="Signature (for report cards)" hint="Upload your signature image. It can be used on printed report cards.">
+                <div className="space-y-3">
+                  <input
+                    ref={sigRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null;
+                      setSignatureFile(file);
+                      setError(null);
+                      if (file) {
+                        if (file.size > 5 * 1024 * 1024) {
+                          setError('Please choose a signature image smaller than 5 MB.');
+                          setSignatureFile(null);
+                          setSignaturePreview(null);
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => setSignaturePreview(String(reader.result ?? ''));
+                        reader.readAsDataURL(file);
+                      } else {
+                        setSignaturePreview(null);
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => sigRef.current?.click()}
+                    className="btn-secondary text-sm py-1.5 px-4 rounded-xl hover:bg-brand-cream/50 transition-colors"
+                  >
+                    <ImageIcon className="h-4 w-4 mr-2" /> {signatureFile || user.signatureUrl ? 'Change signature' : 'Upload signature'}
+                  </button>
+                  {(signaturePreview || user.signatureUrl) && (
+                    <div className="rounded-xl border border-black/5 bg-white p-2">
+                      <img
+                        src={signaturePreview || user.signatureUrl || ''}
+                        alt="Signature preview"
+                        className="h-14 max-w-[220px] object-contain"
+                      />
+                    </div>
+                  )}
+                  <p className="text-[11px] text-slate-400">Use a clear signature image (PNG preferred). This is stored on your profile.</p>
+                </div>
+              </Field>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Role">
                 <input value={ROLE_LABELS[user.role]} readOnly className={`${fieldClass} bg-slate-50 text-slate-400`} />

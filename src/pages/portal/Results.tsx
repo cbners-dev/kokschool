@@ -5,27 +5,77 @@ import {
   canAccessDivision,
   divisionName,
   fullName,
+  getTeacherAssignment,
   gradeFor,
+  naira,
+  resultAccessGate,
+  teacherClassNames,
+  teacherSubjects,
   useDataStore,
   type Student,
   type TermResult,
 } from '@/store/useDataStore';
-import { Badge, EmptyState, Modal, Panel, fieldClass } from '@/components/portal/ui';
+import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
+import { canManage } from '@/lib/access';
 import { cn } from '@/lib/cn';
 
 export default function PortalResults() {
   const user = useAuthStore((s) => s.user);
-  const { students, results } = useDataStore();
+  const { students, results, feeCategories, payments, teacherAssignments, upsertTermResult } = useDataStore();
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
+  const canEditResults = canManage(user?.role, 'results');
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myClasses = teacherClassNames(myAssignment);
+  const mySubjects = teacherSubjects(myAssignment);
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];
     if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    return students.filter((s) => {
+      if (!canAccessDivision(user.division, s.division)) return false;
+      if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
+      return true;
+    });
+  }, [students, user, isFamily, myClasses]);
+
+  const [entryClass, setEntryClass] = useState('');
+  const [entrySession, setEntrySession] = useState('2025/2026');
+  const [entryTerm, setEntryTerm] = useState('First Term');
+  const [entryStudentId, setEntryStudentId] = useState('');
+  const [entryRows, setEntryRows] = useState<Array<{subject:string; ca1:string; ca2:string; ca3:string; exam:string}>>([]);
+  const [entryMsg, setEntryMsg] = useState('');
+
+  const entryClasses = useMemo(() => {
+    const all = [...new Set(scopedStudents.map((s) => s.className))].sort();
+    if (user?.role === 'TEACHER' && myClasses.length > 0) return all.filter((c) => myClasses.includes(c));
+    return all;
+  }, [scopedStudents, user?.role, myClasses]);
+
+  const entryStudents = useMemo(() => scopedStudents.filter((s) => !entryClass || s.className === entryClass).sort((a,b)=>a.surname.localeCompare(b.surname)), [scopedStudents, entryClass]);
+
+  const loadEntryRows = (studentId: string, className: string, session: string, term: string) => {
+    const existing = results.find((r) => r.studentId === studentId && r.session === session && r.term === term);
+    const classStudents = students.filter((s) => s.className === className);
+    const fromClass = classStudents.flatMap((s) => (results.find((r)=>r.studentId===s.id && r.session===session && r.term===term)?.subjects ?? []).map((x)=>x.subject));
+    const baseSubjects = existing?.subjects?.map((x)=>x.subject) ?? [...new Set(fromClass)];
+    const subjectPool = (user?.role === 'TEACHER' && mySubjects.length > 0)
+      ? mySubjects
+      : (baseSubjects.length > 0 ? baseSubjects : ['Mathematics','English Language','Basic Science','Social Studies','Civic Education']);
+    const rows = subjectPool.map((sub) => {
+      const found = existing?.subjects.find((x) => x.subject === sub);
+      return {
+        subject: sub,
+        ca1: found?.ca1 != null ? String(found.ca1) : found?.ca != null ? String(found.ca) : '',
+        ca2: found?.ca2 != null ? String(found.ca2) : '',
+        ca3: found?.ca3 != null ? String(found.ca3) : '',
+        exam: found?.exam != null ? String(found.exam) : '',
+      };
+    });
+    setEntryRows(rows);
+  };
 
   const filtered = scopedStudents
     .filter((s) => {
@@ -42,16 +92,28 @@ export default function PortalResults() {
   const modalStudent = isFamily ? familyChild : scopedStudents.find((s) => s.id === selectedId) ?? null;
   const activeResult = results.find((r) => r.studentId === (isFamily ? familyChild?.id : selectedId));
 
+  const gateFor = (student: Student | null | undefined) => {
+    if (!student) return { allowed: true, shortfall: 0, totalBilled: 0, gatedCategoryNames: [] as string[], requiredAmount: 0 };
+    const totalPaid = payments.filter((p) => p.studentId === student.id).reduce((sum, p) => sum + p.amount, 0);
+    return resultAccessGate(feeCategories, student, totalPaid);
+  };
+  const familyGate = gateFor(familyChild);
+  const modalGate = gateFor(modalStudent);
+  const canViewFamilyResult = !isFamily || familyGate.allowed;
+  const canViewModalResult = !isFamily || modalGate.allowed;
+
   const printReport = (student: Student, result: TermResult) => {
     const win = window.open('', '_blank', 'width=860,height=980');
     if (!win) return;
+    const signatureUrl = user?.signatureUrl;
     const rows = result.subjects
       .map((s) => {
-        const total = s.ca + s.exam;
-        return `<tr><td>${s.subject}</td><td>${s.ca}</td><td>${s.exam}</td><td><strong>${total}</strong></td><td>${gradeFor(total).grade}</td></tr>`;
+        const ca = (s.ca1 ?? 0) + (s.ca2 ?? 0) + (s.ca3 ?? 0) + (s.ca ?? 0); const total = ca + (s.exam ?? 0);
+        return `<tr><td>${s.subject}</td><td>${s.ca1 ?? '-'}</td><td>${s.ca2 ?? '-'}</td><td>${s.ca3 ?? '-'}</td><td>${ca}</td><td>${s.exam ?? 0}</td><td><strong>${total}</strong></td><td>${gradeFor(total).grade}</td></tr>`;
       })
       .join('');
-    const total = result.subjects.reduce((n, s) => n + s.ca + s.exam, 0);
+    const sigBlock = signatureUrl ? `<img src="${signatureUrl}" alt="Signature" style="height:48px;object-fit:contain;display:block;margin-bottom:4px" />` : '<div style="height:48px"></div>';
+    const total = result.subjects.reduce((n, s) => n + ((s.ca1 ?? 0) + (s.ca2 ?? 0) + (s.ca3 ?? 0) + (s.ca ?? 0)) + (s.exam ?? 0), 0);
     const average = Math.round((total / result.subjects.length) * 10) / 10;
     win.document.write(`<!doctype html><html><head><meta charset="utf-8" /><title>Report — ${student.firstName} ${student.surname}</title>
       <style>
@@ -77,9 +139,9 @@ export default function PortalResults() {
           <div><strong>Admission no:</strong> ${student.admissionNo}</div>
           <div><strong>Division:</strong> ${divisionName(student.division)}</div>
         </div>
-        <table><thead><tr><th>Subject</th><th>CA (30)</th><th>Exam (70)</th><th>Total</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>
+        <table><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>CA3</th><th>CA Total</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>
         <div class="summary"><span>Total: <strong>${total}</strong> / ${result.subjects.length * 100}</span><span>Average: <strong>${average}%</strong></span></div>
-        <div class="sign"><div><div class="line">Class Teacher</div></div><div><div class="line">Head of School</div></div></div>
+        <div class="sign"><div><div class="line">${sigBlock}Class Teacher</div></div><div><div class="line">Head of School</div></div></div>
       </div>
       <script>window.onload=function(){window.print()}</script>
       </body></html>`);
@@ -96,6 +158,102 @@ export default function PortalResults() {
           Continuous assessment and examination results for the 2026/2027 first term.
         </p>
       </div>
+
+      {canEditResults && (
+        <Panel title="Record / update results" description="Enter CA1, CA2, CA3 and Exam scores by class, session and term. Teachers can only record for their assigned class/subjects.">
+          {entryMsg && <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{entryMsg}</div>}
+          <div className="grid gap-3 md:grid-cols-4">
+            <Field label="Class">
+              <select className={fieldClass} value={entryClass} onChange={(e)=>{ const v=e.target.value; setEntryClass(v); setEntryStudentId(''); setEntryRows([]); }}>
+                <option value="">Select class</option>
+                {entryClasses.map((c)=><option key={c} value={c}>{c}</option>)}
+              </select>
+            </Field>
+            <Field label="Session">
+              <select className={fieldClass} value={entrySession} onChange={(e)=>{ setEntrySession(e.target.value); if(entryStudentId) loadEntryRows(entryStudentId, entryClass, e.target.value, entryTerm); }}>
+                {['2024/2025','2025/2026','2026/2027'].map((s)=><option key={s} value={s}>{s}</option>)}
+              </select>
+            </Field>
+            <Field label="Term">
+              <select className={fieldClass} value={entryTerm} onChange={(e)=>{ setEntryTerm(e.target.value); if(entryStudentId) loadEntryRows(entryStudentId, entryClass, entrySession, e.target.value); }}>
+                {['First Term','Second Term','Third Term'].map((t)=><option key={t} value={t}>{t}</option>)}
+              </select>
+            </Field>
+            <Field label="Student">
+              <select className={fieldClass} value={entryStudentId} onChange={(e)=>{ const v=e.target.value; setEntryStudentId(v); if(v) loadEntryRows(v, entryClass, entrySession, entryTerm); }}>
+                <option value="">Select student</option>
+                {entryStudents.map((s)=><option key={s.id} value={s.id}>{fullName(s)} ({s.admissionNo})</option>)}
+              </select>
+            </Field>
+          </div>
+
+          {entryStudentId && (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-xs">
+                <thead className="bg-slate-50">
+                  <tr className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <th className="px-3 py-2">Subject</th>
+                    <th className="px-3 py-2">CA1 (10)</th>
+                    <th className="px-3 py-2">CA2 (10)</th>
+                    <th className="px-3 py-2">CA3 (10)</th>
+                    <th className="px-3 py-2">Exam (70)</th>
+                    <th className="px-3 py-2">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entryRows.map((row, idx) => {
+                    const total = (Number(row.ca1)||0)+(Number(row.ca2)||0)+(Number(row.ca3)||0)+(Number(row.exam)||0);
+                    return (
+                      <tr key={row.subject} className="border-t border-black/5">
+                        <td className="px-3 py-2 font-medium text-brand-ink">{row.subject}</td>
+                        {(['ca1','ca2','ca3','exam'] as const).map((field) => (
+                          <td key={field} className="px-3 py-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={field==='exam'?70:10}
+                              className={fieldClass + ' !py-2'}
+                              value={row[field]}
+                              onChange={(e)=>{
+                                const value = e.target.value;
+                                setEntryRows((prev)=>prev.map((r,i)=> i===idx ? { ...r, [field]: value } : r));
+                              }}
+                            />
+                          </td>
+                        ))}
+                        <td className="px-3 py-2 font-bold text-brand-ink">{total}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn-primary !py-2.5 text-[12px]"
+                  onClick={() => {
+                    const student = students.find((x)=>x.id===entryStudentId);
+                    if(!student) return;
+                    upsertTermResult({
+                      studentId: student.id,
+                      session: entrySession,
+                      term: entryTerm,
+                      className: entryClass || student.className,
+                      subjects: entryRows.map((r)=>({ subject:r.subject, ca1:Number(r.ca1||0), ca2:Number(r.ca2||0), ca3:Number(r.ca3||0), exam:Number(r.exam||0) })),
+                      published: true,
+                    });
+                    setEntryMsg('Result saved/updated for ' + fullName(student) + ' (' + entrySession + ' - ' + entryTerm + ').');
+                    window.setTimeout(()=>setEntryMsg(''), 4000);
+                  }}
+                >
+                  Save / Update result
+                </button>
+                <p className="text-[11px] text-slate-400">Scores are clamped: CA1-CA3 (0-10), Exam (0-70).</p>
+              </div>
+            </div>
+          )}
+        </Panel>
+      )}
 
       {isFamily ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[0.8fr_1.2fr]">
@@ -130,7 +288,14 @@ export default function PortalResults() {
           </div>
 
           {familyChild ? (
-            activeResult ? (
+            activeResult && !canViewFamilyResult ? (
+              <div className="mx-auto max-w-2xl rounded-xl border border-amber-200 bg-amber-50 p-6 text-center">
+                <p className="text-sm font-bold text-amber-900">Result access is locked</p>
+                <p className="mt-2 text-sm text-amber-800">A required fee payment percentage has not been met. Required paid: <span className="font-semibold">{naira(familyGate.requiredAmount ?? 0)}</span>. Shortfall: <span className="font-semibold">{naira(familyGate.shortfall)}</span>.</p>
+                {familyGate.gatedCategoryNames.length > 0 && <p className="mt-2 text-[11px] text-amber-700">Gate: {familyGate.gatedCategoryNames.join(', ')}</p>}
+                <p className="mt-3 text-[11px] text-amber-700">Please complete the required payment, then contact the bursary/school office if access does not update.</p>
+              </div>
+            ) : activeResult ? (
               <ResultCard student={familyChild} result={activeResult} onPrint={() => printReport(familyChild, activeResult)} />
             ) : (
               <Panel title="Results">
@@ -190,7 +355,13 @@ export default function PortalResults() {
       )}
 
       <Modal open={!isFamily && !!selectedId} onClose={() => setSelectedId(null)} title={modalStudent ? `Report — ${fullName(modalStudent)}` : ''} wide>
-        {modalStudent && activeResult && (
+        {modalStudent && activeResult && !canViewModalResult ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-center">
+            <p className="text-sm font-bold text-amber-900">Result access is locked</p>
+            <p className="mt-2 text-sm text-amber-800">Required paid: <span className="font-semibold">{naira(modalGate.requiredAmount ?? 0)}</span>. Shortfall: <span className="font-semibold">{naira(modalGate.shortfall)}</span>.</p>
+            {modalGate.gatedCategoryNames.length > 0 && <p className="mt-2 text-[11px] text-amber-700">Gate: {modalGate.gatedCategoryNames.join(', ')}</p>}
+          </div>
+        ) : modalStudent && activeResult && (
           <ResultCard student={modalStudent} result={activeResult} onPrint={() => printReport(modalStudent, activeResult)} compact />
         )}
       </Modal>
@@ -209,7 +380,7 @@ function ResultCard({
   onPrint: () => void;
   compact?: boolean;
 }) {
-  const rows = result.subjects.map((s) => ({ ...s, total: s.ca + s.exam, ...gradeFor(s.ca + s.exam) }));
+  const rows = result.subjects.map((s) => { const ca = (s.ca1 ?? 0) + (s.ca2 ?? 0) + (s.ca3 ?? 0) + (s.ca ?? 0); const total = ca + (s.exam ?? 0); return { ...s, ca, total, ...gradeFor(total) }; });
   const total = rows.reduce((n, r) => n + r.total, 0);
   const average = Math.round((total / rows.length) * 10) / 10;
   const best = [...rows].sort((a, b) => b.total - a.total)[0];
@@ -248,6 +419,9 @@ function ResultCard({
           <thead className="bg-slate-50">
             <tr className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               <th className="px-4 py-2.5">Subject</th>
+              <th className="px-2 py-2.5">CA1</th>
+              <th className="px-2 py-2.5">CA2</th>
+              <th className="px-2 py-2.5">CA3</th>
               <th className="px-2 py-2.5">CA</th>
               <th className="px-2 py-2.5">Exam</th>
               <th className="px-2 py-2.5">Total</th>
@@ -258,6 +432,9 @@ function ResultCard({
             {rows.map((r) => (
               <tr key={r.subject} className="border-t border-black/5">
                 <td className="px-4 py-2.5 font-medium text-brand-ink">{r.subject}</td>
+                <td className="px-2 py-2.5 text-slate-500">{r.ca1 ?? '-'}</td>
+                <td className="px-2 py-2.5 text-slate-500">{r.ca2 ?? '-'}</td>
+                <td className="px-2 py-2.5 text-slate-500">{r.ca3 ?? '-'}</td>
                 <td className="px-2 py-2.5 text-slate-500">{r.ca}</td>
                 <td className="px-2 py-2.5 text-slate-500">{r.exam}</td>
                 <td className="px-2 py-2.5 font-bold text-brand-ink">{r.total}</td>
