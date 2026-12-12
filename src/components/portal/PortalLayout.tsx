@@ -71,7 +71,7 @@ const lms: NavItem = { label: 'Learning', to: '/portal/lms', icon: BookOpenCheck
 const timetable: NavItem = { label: 'Timetable', to: '/portal/timetable', icon: CalendarDays, feature: 'timetable' };
 const announcements: NavItem = { label: 'Announcements', to: '/portal/announcements', icon: Megaphone, feature: 'announcements' };
 const messages: NavItem = { label: 'Enquiries', to: '/portal/messages', icon: MessageSquare, feature: 'messages' };
-const team: NavItem = { label: 'Team & Roles', to: '/portal/team', icon: UserCog, feature: 'team' };
+const team: NavItem = { label: 'People Management', to: '/portal/team', icon: UserCog, feature: 'team' };
 const website: NavItem = { label: 'Website Content', to: '/portal/website', icon: Globe, feature: 'website' };
 const profile: NavItem = { label: 'My Profile', to: '/portal/profile', icon: Settings, feature: 'profile' };
 const assignments: NavItem = { label: 'Assignments', to: '/portal/assignments', icon: ListChecks, feature: 'assignments' };
@@ -623,7 +623,7 @@ const titleMap: Array<{ match: string; title: string; subtitle: string }> = [
   { match: '/portal/announcements', title: 'Announcements', subtitle: 'School notices and updates' },
   { match: '/portal/messages', title: 'Enquiries', subtitle: 'Messages from the public website' },
   { match: '/portal/website', title: 'Website Content', subtitle: 'News, events, gallery and site details' },
-  { match: '/portal/team', title: 'Team & Roles', subtitle: 'Portal users and division access' },
+  { match: '/portal/team', title: 'People Management', subtitle: 'Manage students, parents, staff and teachers' },
   { match: '/portal/profile', title: 'My Profile', subtitle: 'Your account details' },
   { match: '/portal/assignments', title: 'Assignments', subtitle: 'Daily class work, submissions and feedback' },
   { match: '/portal/quiz', title: 'Weekly Quiz', subtitle: 'Friday challenge, scores and rankings' },
