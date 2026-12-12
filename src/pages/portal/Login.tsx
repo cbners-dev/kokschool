@@ -40,7 +40,7 @@ export default function PortalLogin() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
+    <div className="grid min-h-screen overflow-x-hidden lg:grid-cols-[1.05fr_1fr]">
       {/* Brand panel */}
       <div className="relative hidden overflow-hidden bg-brand-ink p-10 text-white lg:flex lg:flex-col">
         <div className="absolute inset-0 crest-grid opacity-50" />
@@ -88,26 +88,27 @@ export default function PortalLogin() {
       </div>
 
       {/* Form panel */}
-      <div className="flex flex-col bg-white">
-        <div className="flex items-center justify-between gap-3 px-5 py-5 sm:px-8">
-          <div className="lg:hidden">
+      <div className="flex min-w-0 flex-col overflow-x-hidden bg-white">
+        <div className="flex items-center justify-between gap-3 px-4 py-4 sm:px-8 sm:py-5">
+          <div className="min-w-0 lg:hidden">
             <Logo showText />
           </div>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <ThemeToggle />
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-brand-red"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-500 hover:text-brand-red"
             >
-              Back to website
+              <span className="hidden sm:inline">Back to website</span>
+              <span className="sm:hidden">Website</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
 
-        <div className="flex flex-1 items-center justify-center px-5 py-8 sm:px-8">
-          <div className="w-full max-w-md">
-            <h2 className="font-display text-3xl font-bold text-brand-ink">Welcome back</h2>
+        <div className="flex flex-1 items-center justify-center px-4 py-6 sm:px-8 sm:py-8">
+          <div className="w-full min-w-0 max-w-md">
+            <h2 className="font-display text-2xl font-bold text-brand-ink sm:text-3xl">Welcome back</h2>
             <p className="mt-2 text-sm text-slate-500">Sign in to the King of Kings school portal.</p>
 
             <form onSubmit={handleSubmit} className="mt-7 space-y-4" noValidate>
@@ -121,7 +122,7 @@ export default function PortalLogin() {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@kingofkings.sch.ng"
                     autoComplete="username"
-                    className={`${fieldClass} pl-10`}
+                    className={`${fieldClass} !pl-11`}
                     required
                   />
                 </span>
@@ -137,7 +138,7 @@ export default function PortalLogin() {
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
                     autoComplete="current-password"
-                    className={`${fieldClass} pl-12`}
+                    className={`${fieldClass} !pl-11 pr-11`}
                     required
                   />
                   <button
