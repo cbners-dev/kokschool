@@ -382,37 +382,6 @@ export default function PortalDashboard() {
         </div>
       </section>
 
-      {/* KPI cards */}
-      <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        {isFamily ? (
-          <>
-            <Kpi label={user.role === 'PARENT' ? 'Children enrolled' : 'My class'} value={scopedStudents.length} hint={scopedStudents.map((s) => s.className).join(', ') || '—'} icon={<Users className="h-5 w-5" />} tone="gold" />
-            {familyCanSeeFees ? (
-              <Kpi label="Total billed" value={naira(totalBilled)} hint="Current session" icon={<Wallet className="h-5 w-5" />} tone="red" />
-            ) : (
-              <Kpi label="Points" value={familyLearning.reduce((n, row) => n + row.points.balance, 0)} hint="Reward points earned" icon={<Award className="h-5 w-5" />} tone="red" />
-            )}
-            {familyCanSeeFees ? (
-              <Kpi label="Outstanding" value={naira(outstanding)} hint={outstanding > 0 ? 'Payment required' : 'All settled'} icon={<Wallet className="h-5 w-5" />} tone="ink" />
-            ) : (
-              <Kpi label="Pending work" value={familyLearning.reduce((n, row) => n + row.pendingAssignments.length, 0)} hint="Assignments to submit" icon={<ListChecks className="h-5 w-5" />} tone="ink" />
-            )}
-            <Kpi label="Attendance" value={`${attendanceRate}%`} hint="This term" icon={<CalendarCheck2 className="h-5 w-5" />} tone="emerald" />
-          </>
-        ) : (
-          staffKpis.slice(0, 4).map((kpi) => (
-            <Kpi
-              key={kpi.label}
-              label={kpi.label}
-              value={kpi.value}
-              hint={kpi.hint}
-              icon={kpi.icon}
-              tone={kpi.tone}
-            />
-          ))
-        )}
-      </section>
-
       {/* Daily learning hub */}
       {isFamily ? (
         <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
@@ -888,37 +857,3 @@ function MiniStat({
   );
 }
 
-function Kpi({
-  label,
-  value,
-  hint,
-  icon,
-  tone,
-}: {
-  label: string;
-  value: string | number;
-  hint?: string;
-  icon: React.ReactNode;
-  tone: 'gold' | 'red' | 'ink' | 'emerald';
-}) {
-  const toneClass =
-    tone === 'red'
-      ? 'bg-brand-red/10 text-brand-red'
-      : tone === 'ink'
-        ? 'bg-brand-ink text-brand-gold'
-        : tone === 'emerald'
-          ? 'bg-emerald-50 text-emerald-600'
-          : 'bg-brand-gold/20 text-brand-gold-dark';
-  return (
-    <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-          <p className="mt-2 truncate font-display text-2xl font-bold text-brand-ink">{value}</p>
-          {hint && <p className="mt-1 truncate text-[11px] text-slate-400">{hint}</p>}
-        </div>
-        <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', toneClass)}>{icon}</span>
-      </div>
-    </div>
-  );
-}
