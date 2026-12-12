@@ -161,7 +161,8 @@ launch, and add the custom domain under Vercel → Project → Settings → Doma
 - **Student directory** — search, division filter, rich student profiles (class arm, date of birth, address, previous
   school, emergency contact, medical notes), guardian details, fee/attendance/academic summary, add-student workflow
 - **Fees & payments** — billed/collected/outstanding, collection rate, collection-by-class breakdown, arrears
-  watchlist, payment recording, printable receipts and statements of account, CSV export, parent “pay now” flow
+  watchlist, staff-recorded payments, a Paystack online checkout for families (server-verified before the balance
+  updates), printable receipts and statements of account, and CSV export
 - **Fee categories** — admin/accountant management of the published fee schedule: division-scoped pricing, fee types,
   active/inactive toggles, add/edit/delete, class-specific categories and one-click restore of the ten defaults
 - **Learning (LMS)** — class notes, videos, assignments, quizzes and practice tests with due dates, links, filtering
@@ -312,6 +313,29 @@ npm run verify:tutor                       # should now report a Gemini reply
 ```
 
 Redeploy after editing the function with `npx supabase functions deploy tutor --project-ref <project-ref> --yes`.
+
+## Payments
+
+Families pay from `/portal/fees` with Paystack. The browser only uses the public key; after checkout the app calls the
+`verify-payment` Edge Function, which verifies the transaction with Paystack using `PAYSTACK_SECRET_KEY`, confirms the
+signed-in user may pay for that linked student, records the payment idempotently by reference, and recalculates the
+student balance from recorded payments. Staff (admin/accountant roles) record confirmed offline/cash/POS/transfer
+payments directly.
+
+Set the keys (never commit them):
+
+```powershell
+# Frontend (Vercel env / .env.local) — public key only
+VITE_PAYSTACK_PUBLIC_KEY=pk_test_...
+
+# Supabase Edge Function secret — secret key stays server-side
+$env:SUPABASE_ACCESS_TOKEN="sbp_..."
+npx supabase secrets set PAYSTACK_SECRET_KEY="sk_test_..." --project-ref <project-ref>
+```
+
+Redeploy after edits with `npx supabase functions deploy verify-payment --project-ref <project-ref> --yes`. Until the
+keys are set, the portal shows a clear “not configured / contact school office” message instead of recording an
+unverified payment.
 
 ## Day / night mode
 

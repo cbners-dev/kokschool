@@ -164,10 +164,8 @@ async function ensureSeeded(): Promise<void> {
   if (typeof data === 'number') console.info(`[sync] seeded ${data} rows into Supabase`);
 }
 
-/** Seed once and hydrate the store for the signed-in user. */
-export function bootstrapData(userId?: string): Promise<void> {
-  if (!supabase) return Promise.resolve();
-  if (userId && bootedForUser === userId) return Promise.resolve();
+async function hydrate(userId?: string): Promise<void> {
+  if (!supabase) return;
   if (bootPromise) return bootPromise;
 
   bootPromise = (async () => {
@@ -184,6 +182,20 @@ export function bootstrapData(userId?: string): Promise<void> {
   })();
 
   return bootPromise;
+}
+
+/** Seed once and hydrate the store for the signed-in user. */
+export function bootstrapData(userId?: string): Promise<void> {
+  if (!supabase) return Promise.resolve();
+  if (userId && bootedForUser === userId) return Promise.resolve();
+  return hydrate(userId);
+}
+
+/** Force a re-read from Supabase (used after a server-verified payment). */
+export function refreshData(userId?: string): Promise<void> {
+  if (!supabase) return Promise.resolve();
+  bootedForUser = null;
+  return hydrate(userId);
 }
 
 /** Restore the pristine demo dataset (used on sign-out to avoid data leaks). */

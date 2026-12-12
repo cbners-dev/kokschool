@@ -461,7 +461,13 @@ interface DataState {
   submitEnquiry: (data: Omit<Enquiry, 'id' | 'createdAt' | 'read'>) => void;
   setApplicationStatus: (id: string, status: ApplicationStatus) => void;
   addStudent: (data: Omit<Student, 'id' | 'admissionNo' | 'feesPaid' | 'enrolledAt'>) => void;
-  recordPayment: (data: { studentId: string; amount: number; method: Payment['method']; term: string }) => void;
+  recordPayment: (data: {
+    studentId: string;
+    amount: number;
+    method: Payment['method'];
+    term: string;
+    reference?: string;
+  }) => void;
   addAnnouncement: (data: Omit<Announcement, 'id' | 'date'>) => void;
   removeAnnouncement: (id: string) => void;
   addFeeCategory: (data: Omit<FeeCategory, 'id'>) => void;
@@ -2332,16 +2338,20 @@ export const useDataStore = create<DataState>()(
         };
         set({ students: [student, ...get().students] });
       },
-      recordPayment: ({ studentId, amount, method, term }) => {
+      recordPayment: ({ studentId, amount, method, term, reference }) => {
         const student = get().students.find((s) => s.id === studentId);
         if (!student) return;
+        const ref =
+          (reference ?? '').trim() ||
+          `${method.slice(0, 3).toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`;
+        if (get().payments.some((payment) => payment.reference === ref || payment.id === ref)) return;
         const payment: Payment = {
-          id: `pay-${Date.now()}`,
+          id: ref.startsWith('pay-') ? ref : `pay-${Date.now()}`,
           studentId,
           studentName: `${student.firstName} ${student.surname}`,
           amount,
           method,
-          reference: `${method.slice(0, 3).toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`,
+          reference: ref,
           term,
           date: new Date().toISOString().slice(0, 10),
         };

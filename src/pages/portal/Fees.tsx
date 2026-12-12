@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CreditCard, Download, FileText, Printer, Receipt, Search, Tags, Wallet } from 'lucide-react';
+import { AlertCircle, CreditCard, Download, FileText, Loader2, Printer, Receipt, Search, Tags, Wallet } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   canAccessDivision,
+  currentTerm,
   divisionName,
   feeBalance,
   feeStatus,
@@ -17,6 +18,9 @@ import {
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
 import { canManage } from '@/lib/access';
 import { cn } from '@/lib/cn';
+import { refreshData } from '@/lib/dataSync';
+import { isPaystackConfigured, makePaymentReference, startPaystackCheckout } from '@/lib/payments';
+import { supabase } from '@/lib/supabase';
 
 export default function PortalFees() {
   const user = useAuthStore((s) => s.user);
@@ -26,10 +30,14 @@ export default function PortalFees() {
   const [payFor, setPayFor] = useState<Student | null>(null);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<Payment['method']>('Paystack');
-  const [term, setTerm] = useState('First Term');
+  const [term, setTerm] = useState(currentTerm);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [payNotice, setPayNotice] = useState<string | null>(null);
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const canRecord = canManage(user?.role, 'fees');
   const canEditCategories = canManage(user?.role, 'fee-categories');
+  const paystackReady = isPaystackConfigured();
 
 
 
@@ -117,17 +125,91 @@ export default function PortalFees() {
     setPayFor(student);
     setAmount(String(feeBalance(student) || student.feesTotal));
     setMethod('Paystack');
-    setTerm('Second Term');
+    setTerm(currentTerm);
+    setPayError(null);
+    setPayNotice(null);
   };
 
-  const submitPayment = (e: React.FormEvent) => {
+  const submitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payFor) return;
     const value = Number(amount);
-    if (!value || value <= 0) return;
-    recordPayment({ studentId: payFor.id, amount: value, method, term });
-    setPayFor(null);
-    setAmount('');
+    if (!value || value <= 0) {
+      setPayError('Enter a valid amount.');
+      return;
+    }
+
+    // Staff record confirmed/offline payments directly in the ledger.
+    if (!isFamily) {
+      recordPayment({ studentId: payFor.id, amount: value, method, term });
+      setPayFor(null);
+      setAmount('');
+      setPayNotice('Payment recorded and the balance was updated.');
+      return;
+    }
+
+    // Families pay online; the server verifies before anything is recorded.
+    if (method !== 'Paystack') {
+      setPayError('Online checkout uses Paystack. For bank transfer or cash, please pay at the school office so it can be confirmed and receipted.');
+      return;
+    }
+    if (!supabase) {
+      setPayError('Online payments need the school portal to be connected. Please contact the school office.');
+      return;
+    }
+    if (!paystackReady) {
+      setPayError('Online card payments are not configured yet. Please contact the school office to pay by transfer or at the bursary.');
+      return;
+    }
+
+    setPaying(true);
+    setPayError(null);
+    try {
+      const reference = makePaymentReference('KOK-FEE');
+      const result = await startPaystackCheckout({
+        email: user?.email ?? 'parent@kingofkings.sch.ng',
+        amountNaira: value,
+        reference,
+        metadata: {
+          studentId: payFor.id,
+          studentName: fullName(payFor),
+          admissionNo: payFor.admissionNo,
+          term,
+          purpose: 'school-fees',
+        },
+      });
+
+      if (result.status === 'cancelled') {
+        setPayError('Payment was not completed.');
+        return;
+      }
+      if (result.status === 'error') {
+        setPayError(result.message);
+        return;
+      }
+
+      const { data, error } = await supabase.functions.invoke('verify-payment', {
+        body: { reference: result.reference, studentId: payFor.id, term },
+      });
+      if (error || !data?.ok) {
+        const message =
+          (data as { detail?: string; error?: string } | null)?.detail ??
+          (data as { error?: string } | null)?.error ??
+          error?.message ??
+          'The payment could not be confirmed yet.';
+        setPayError(`${message} If you were debited, contact the school office with reference ${result.reference}.`);
+        return;
+      }
+
+      await refreshData(user?.id);
+      setPayFor(null);
+      setAmount('');
+      setPayNotice(`Payment confirmed. Reference: ${result.reference}. A receipt is available below.`);
+    } catch (error) {
+      setPayError(error instanceof Error ? error.message : 'The payment could not be completed.');
+    } finally {
+      setPaying(false);
+    }
   };
 
   const printReceipt = (payment: Payment, student?: Student) => {
@@ -245,6 +327,13 @@ export default function PortalFees() {
           </button>
         </div>
       </div>
+
+      {payNotice && (
+        <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12px] text-emerald-800" role="status">
+          <Receipt className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>{payNotice}</p>
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -431,15 +520,16 @@ export default function PortalFees() {
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Payment method" required>
-                <select value={method} onChange={(e) => setMethod(e.target.value as Payment['method'])} className={fieldClass}>
-                  <option>Paystack</option>
-                  <option>Bank Transfer</option>
-                  <option>POS</option>
-                  <option>Cash</option>
+                <select value={method} onChange={(e) => setMethod(e.target.value as Payment['method'])} className={fieldClass} disabled={paying}>
+                  <option value="Paystack">Paystack (card / transfer / USSD)</option>
+                  {!isFamily && <option value="Bank Transfer">Bank Transfer</option>}
+                  {!isFamily && <option value="POS">POS</option>}
+                  {!isFamily && <option value="Cash">Cash</option>}
+                  {isFamily && <option value="Bank Transfer">Bank transfer / cash (pay at school office)</option>}
                 </select>
               </Field>
               <Field label="Term" required>
-                <select value={term} onChange={(e) => setTerm(e.target.value)} className={fieldClass}>
+                <select value={term} onChange={(e) => setTerm(e.target.value)} className={fieldClass} disabled={paying}>
                   <option>First Term</option>
                   <option>Second Term</option>
                   <option>Third Term</option>
@@ -448,13 +538,24 @@ export default function PortalFees() {
             </div>
             <div className="rounded-xl bg-brand-cream p-3.5 text-[11px] leading-5 text-slate-600">
               {isFamily
-                ? 'This demo records the payment instantly. In production, Paystack handles the transaction and the receipt is issued automatically.'
+                ? method === 'Paystack'
+                  ? paystackReady
+                    ? 'You will complete this payment securely with Paystack. The school confirms it automatically before your balance and receipt are updated.'
+                    : 'Online card payments are not configured yet. Choose Bank Transfer and the school can confirm it, or contact the school office.'
+                  : 'Record a bank transfer or offline payment request here. The school office confirms it before the balance is marked as settled.'
                 : 'Record an offline or confirmed payment. A receipt is generated and the student balance updates immediately.'}
             </div>
+            {payError && (
+              <div className="flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 px-3 py-2.5 text-[11px] leading-5 text-red-700" role="alert">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>{payError}</p>
+              </div>
+            )}
             <div className="flex justify-end gap-2 border-t border-black/5 pt-4">
-              <button type="button" onClick={() => setPayFor(null)} className="btn-outline !py-2.5 text-[13px]">Cancel</button>
-              <button type="submit" className="btn-primary !py-2.5 text-[13px]">
-                <CreditCard className="h-4 w-4" /> Confirm payment
+              <button type="button" onClick={() => setPayFor(null)} disabled={paying} className="btn-outline !py-2.5 text-[13px] disabled:opacity-60">Cancel</button>
+              <button type="submit" disabled={paying} className="btn-primary !py-2.5 text-[13px] disabled:opacity-60">
+                {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
+                {paying ? 'Confirming…' : method === 'Paystack' && isFamily ? 'Pay securely' : 'Confirm payment'}
               </button>
             </div>
           </form>
