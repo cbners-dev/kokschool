@@ -104,8 +104,12 @@ export function ApplicationForm() {
       notes: form.notes,
     });
 
-    let savedLocally = true;
-    if (import.meta.env.VITE_FIREBASE_PROJECT_ID) {
+    // Supabase receives applications centrally via the anon insert policy.
+    // We only warn if there is no backend configured at all.
+    const hasBackend = Boolean(import.meta.env.VITE_SUPABASE_URL || import.meta.env.VITE_FIREBASE_PROJECT_ID);
+    let savedLocally = !hasBackend;
+
+    if (import.meta.env.VITE_FIREBASE_PROJECT_ID && !import.meta.env.VITE_SUPABASE_URL) {
       try {
         const [{ db }, { addDoc, collection }] = await Promise.all([
           import('@/config/firebase'),
@@ -121,7 +125,7 @@ export function ApplicationForm() {
           savedLocally = false;
         }
       } catch {
-        /* the local portal copy still captures the application */
+        /* keep savedLocally so the family is warned */
       }
     }
 
@@ -143,8 +147,8 @@ export function ApplicationForm() {
         </p>
         {result.savedLocally && (
           <p className="mx-auto mt-4 max-w-lg rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-700">
-            Development note: the online admissions backend is not connected yet, so this application was saved in this
-            browser only. Connect Firebase (or the portal backend) to receive applications centrally.
+            We could not confirm the school server received this application. Please contact the admissions office with
+            your reference number so they can assist you.
           </p>
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-3">

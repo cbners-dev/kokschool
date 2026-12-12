@@ -1,10 +1,39 @@
 import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, Save, ShieldCheck, UserRound, Image } from 'lucide-react';
+import { LogOut, Save, ShieldCheck, UserRound, Image as ImageIcon, AlertCircle, Loader2 } from 'lucide-react';
 import { CheckCircle } from 'lucide-react';
 import { useAuthStore, DIVISION_LABELS, ROLE_LABELS } from '@/store/useAuthStore';
 import { Panel, fieldClass, Field, Badge } from '@/components/portal/ui';
 import { motion, AnimatePresence } from 'framer-motion';
+
+async function fileToAvatarDataUrl(file: File): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the image file.'));
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.readAsDataURL(file);
+  });
+
+  // Resize/compress so it stores safely in the profile record.
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new window.Image();
+    image.onerror = () => reject(new Error('Could not load the image.'));
+    image.onload = () => resolve(image);
+    image.src = dataUrl;
+  });
+
+  const maxSize = 256;
+  const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+  const width = Math.max(1, Math.round(img.width * scale));
+  const height = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return dataUrl;
+  ctx.drawImage(img, 0, 0, width, height);
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
 
 export default function PortalProfile() {
   const { user, updateProfile, logout } = useAuthStore();
@@ -12,22 +41,37 @@ export default function PortalProfile() {
   const [name, setName] = useState(user?.name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [animate, setAnimate] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   if (!user) return null;
 
-  const save = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const avatarUrl = avatarFile ? URL.createObjectURL(avatarFile) : undefined;
-    updateProfile({ name: name.trim() || user.name, phone, avatarUrl });
-    setSaved(true);
-    setAnimate(true);
-    window.setTimeout(() => {
-      setSaved(false);
-      setAnimate(false);
-    }, 3000);
+    setError(null);
+    setSaving(true);
+    try {
+      let avatarUrl = user.avatarUrl;
+      if (avatarFile) {
+        avatarUrl = await fileToAvatarDataUrl(avatarFile);
+      }
+      await updateProfile({ name: name.trim() || user.name, phone, avatarUrl });
+      setAvatarFile(null);
+      setSaved(true);
+      setAnimate(true);
+      window.setTimeout(() => {
+        setSaved(false);
+        setAnimate(false);
+      }, 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your profile.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const initials = user.name
@@ -48,9 +92,17 @@ export default function PortalProfile() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[0.8fr_1.2fr]">
         <Panel>
           <div className="flex flex-col items-center text-center">
-            <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-brand-ink text-2xl font-extrabold text-brand-gold">
-              {initials}
-            </span>
+            {avatarPreview || user.avatarUrl ? (
+              <img
+                src={avatarPreview || user.avatarUrl}
+                alt={user.name}
+                className="h-20 w-20 rounded-2xl border border-brand-gold/20 object-cover"
+              />
+            ) : (
+              <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-brand-ink text-2xl font-extrabold text-brand-gold">
+                {initials}
+              </span>
+            )}
             <p className="mt-4 font-display text-xl font-bold text-brand-ink">{user.name}</p>
             <p className="text-xs text-slate-400">{user.email}</p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -119,8 +171,25 @@ export default function PortalProfile() {
                 <input
                   ref={fileRef}
                   type="file"
-                  accept="image/*"
-                  onChange={(e) => setAvatarFile(e.target?.files?.[0] ?? null)}
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    setAvatarFile(file);
+                    setError(null);
+                    if (file) {
+                      if (file.size > 5 * 1024 * 1024) {
+                        setError('Please choose an image smaller than 5 MB.');
+                        setAvatarFile(null);
+                        setAvatarPreview(null);
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => setAvatarPreview(String(reader.result ?? ''));
+                      reader.readAsDataURL(file);
+                    } else {
+                      setAvatarPreview(null);
+                    }
+                  }}
                   className="hidden"
                 />
                 <button
@@ -128,22 +197,16 @@ export default function PortalProfile() {
                   onClick={() => fileRef.current?.click()}
                   className="btn-secondary text-sm py-1.5 px-4 rounded-xl hover:bg-brand-cream/50 transition-colors"
                 >
-                  <Image className="h-4 w-4 mr-2" /> Upload picture
+                  <ImageIcon className="h-4 w-4 mr-2" /> {avatarFile ? 'Change picture' : 'Upload picture'}
                 </button>
-                {avatarFile && (
+                {(avatarPreview || user.avatarUrl) && (
                   <img
-                    src={URL.createObjectURL(avatarFile)}
-                    alt="Preview"
+                    src={avatarPreview || user.avatarUrl || ''}
+                    alt="Profile preview"
                     className="h-16 w-16 rounded-xl object-cover border border-black/5"
                   />
                 )}
-                {!avatarFile && user.avatarUrl && (
-                  <img
-                    src={user.avatarUrl}
-                    alt="Current avatar"
-                    className="h-16 w-16 rounded-xl object-cover border border-black/5"
-                  />
-                )}
+                <p className="text-[11px] text-slate-400">JPG, PNG or WEBP, up to 5 MB.</p>
               </div>
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -155,6 +218,11 @@ export default function PortalProfile() {
               </Field>
             </div>
 
+            {error && (
+              <p className="flex items-start gap-2 rounded-xl bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700" role="alert">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {error}
+              </p>
+            )}
             {saved && (
               <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-700">
                 Profile updated successfully.
@@ -162,8 +230,9 @@ export default function PortalProfile() {
             )}
 
             <div className="flex justify-end border-t border-black/5 pt-4">
-              <button type="submit" className="btn-primary !py-2.5 text-[13px]">
-                <Save className="h-4 w-4" /> Save changes
+              <button type="submit" disabled={saving} className="btn-primary !py-2.5 text-[13px] disabled:opacity-60">
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                {saving ? 'Saving...' : 'Save changes'}
               </button>
             </div>
           </form>

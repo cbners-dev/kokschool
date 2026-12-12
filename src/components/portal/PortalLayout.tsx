@@ -447,6 +447,51 @@ function SidebarBody({
   onLogout: () => void;
   badges: Record<string, number>;
 }) {
+  const location = useLocation();
+  const storageKey = `kok:portal-nav:${user.role}`;
+
+  const dashboardGroup = groups.find((g) => g.items.some((i) => i.feature === 'dashboard'));
+  const dashboardItem = dashboardGroup?.items.find((i) => i.feature === 'dashboard');
+  const otherGroups = groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.feature !== 'dashboard') }))
+    .filter((g) => g.items.length > 0);
+
+  const activeGroup = otherGroups.find((g) =>
+    g.items.some((i) => location.pathname === i.to || location.pathname.startsWith(`${i.to}/`)),
+  )?.label;
+
+  const [openGroups, setOpenGroups] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      const saved = raw ? (JSON.parse(raw) as unknown) : null;
+      if (Array.isArray(saved)) {
+        const valid = saved.filter((v): v is string => typeof v === 'string' && otherGroups.some((g) => g.label === v));
+        if (valid.length > 0) return valid;
+      }
+    } catch {
+      /* ignore */
+    }
+    return activeGroup ? [activeGroup] : [];
+  });
+
+  // Keep the active route's group open (and persisted) when navigating.
+  useEffect(() => {
+    if (!activeGroup) return;
+    setOpenGroups((prev) => (prev.includes(activeGroup) ? prev : [...prev, activeGroup]));
+  }, [activeGroup]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(openGroups));
+    } catch {
+      /* ignore */
+    }
+  }, [openGroups, storageKey]);
+
+  const toggleGroup = (label: string) => {
+    setOpenGroups((prev) => (prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label]));
+  };
+
   return (
     <>
       <div className="flex h-[72px] shrink-0 items-center border-b border-white/5 px-5">
@@ -468,39 +513,80 @@ function SidebarBody({
         </div>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-5" aria-label="Portal navigation">
-        {groups.map((group) => (
-          <div key={group.label}>
-            <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white/25">
-              {group.label}
-            </p>
-            <div className="space-y-0.5">
-              {group.items.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors',
-                      isActive
-                        ? 'bg-brand-red text-white shadow-brand'
-                        : 'text-white/65 hover:bg-white/5 hover:text-white',
-                    )
-                  }
-                >
-                  <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
-                  <span className="flex-1">{item.label}</span>
-                  {(badges[item.to] ?? 0) > 0 && (
-                    <span className="rounded-full bg-brand-gold px-1.5 py-0.5 text-[10px] font-extrabold text-brand-ink">
-                      {badges[item.to]}
-                    </span>
-                  )}
-                </NavLink>
-              ))}
+      {/* Dashboard stays pinned while the rest of the menu scrolls. */}
+      {dashboardItem && (
+        <div className="shrink-0 border-b border-white/5 px-3 py-3">
+          <NavLink
+            to={dashboardItem.to}
+            end={dashboardItem.end}
+            className={({ isActive }) =>
+              cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors',
+                isActive ? 'bg-brand-red text-white shadow-brand' : 'text-white/65 hover:bg-white/5 hover:text-white',
+              )
+            }
+          >
+            <dashboardItem.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
+            <span className="flex-1">{dashboardItem.label}</span>
+            {(badges[dashboardItem.to] ?? 0) > 0 && (
+              <span className="rounded-full bg-brand-gold px-1.5 py-0.5 text-[10px] font-extrabold text-brand-ink">
+                {badges[dashboardItem.to]}
+              </span>
+            )}
+          </NavLink>
+        </div>
+      )}
+
+      <nav className="flex-1 space-y-2 overflow-y-auto px-3 py-4" aria-label="Portal navigation">
+        {otherGroups.map((group) => {
+          const open = openGroups.includes(group.label);
+          const groupHasActive = group.items.some(
+            (i) => location.pathname === i.to || location.pathname.startsWith(`${i.to}/`),
+          );
+          return (
+            <div key={group.label} className="rounded-lg">
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.label)}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-bold uppercase tracking-[0.16em] transition-colors',
+                  groupHasActive ? 'text-white/50' : 'text-white/30 hover:bg-white/5 hover:text-white/60',
+                )}
+                aria-expanded={open}
+              >
+                <span className="flex-1 text-left">{group.label}</span>
+                <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
+              </button>
+              {open && (
+                <div className="mt-1 space-y-0.5">
+                  {group.items.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors',
+                          isActive
+                            ? 'bg-brand-red text-white shadow-brand'
+                            : 'text-white/65 hover:bg-white/5 hover:text-white',
+                        )
+                      }
+                    >
+                      <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
+                      <span className="flex-1">{item.label}</span>
+                      {(badges[item.to] ?? 0) > 0 && (
+                        <span className="rounded-full bg-brand-gold px-1.5 py-0.5 text-[10px] font-extrabold text-brand-ink">
+                          {badges[item.to]}
+                        </span>
+                      )}
+                    </NavLink>
+                  ))}
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </nav>
 
       <div className="shrink-0 space-y-1 border-t border-white/5 p-3">
