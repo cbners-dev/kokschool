@@ -132,6 +132,9 @@ export default function PortalFeeCategories() {
     const name = editing.name.trim();
     const amount = Number(editing.amount);
     if (!name || !Number.isFinite(amount) || amount <= 0) return;
+    const gateRaw = editing.resultGatePercent.trim();
+    const gateNum = gateRaw === '' ? undefined : Math.max(0, Math.min(100, Math.round(Number(gateRaw))));
+    const resultGatePercent = gateNum !== undefined && Number.isFinite(gateNum) && gateNum > 0 ? gateNum : undefined;
 
     const payload = {
       name,
@@ -141,6 +144,7 @@ export default function PortalFeeCategories() {
       amount,
       isActive: editing.isActive,
       description: editing.description.trim() || undefined,
+      resultGatePercent,
     };
 
     if (editing.id) {
@@ -478,7 +482,20 @@ export default function PortalFeeCategories() {
                   placeholder="e.g. JSS 2"
                 />
               </Field>
-              <label className="flex items-end gap-3 pb-1">
+              <Field label="Result access gate (%)" hint="Optional. Students must pay at least this % of this fee before viewing/printing results. Leave blank for no gate.">
+                <input
+                  className={fieldClass}
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  inputMode="numeric"
+                  value={editing.resultGatePercent}
+                  onChange={(e) => setEditing({ ...editing, resultGatePercent: e.target.value })}
+                  placeholder="e.g. 60"
+                />
+              </Field>
+              <label className="flex items-end gap-3 pb-1 sm:col-span-2">
                 <span className="flex items-center gap-3 rounded-xl border border-black/10 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-brand-ink">
                   <input
                     type="checkbox"
