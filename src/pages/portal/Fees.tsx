@@ -25,7 +25,7 @@ import { supabase } from '@/lib/supabase';
 export default function PortalFees() {
   const user = useAuthStore((s) => s.user);
   const { division: activeDivision, canSwitch } = useActiveDivision();
-  const { students, payments, recordPayment, paymentPublicConfig } = useDataStore();
+  const { students, payments, recordPayment, paymentPublicConfig, feeCategories } = useDataStore();
   const [search, setSearch] = useState('');
   const [payFor, setPayFor] = useState<Student | null>(null);
   const [amount, setAmount] = useState('');
@@ -140,7 +140,11 @@ export default function PortalFees() {
 
     // Staff record confirmed/offline payments directly in the ledger.
     if (!isFamily) {
-      recordPayment({ studentId: payFor.id, amount: value, method, term });
+      // @ts-ignore - categoryId/categoryName added to recordPayment param type
+      const student = students.find((s) => s.id === payFor.id);
+      const cat = feeCategories.find((c) => c.division === student?.division && c.isActive);
+      recordPayment({ studentId: payFor.id, amount: value, method, term, // @ts-ignore - categoryId/categoryName added to recordPayment param type
+categoryId: cat?.id, categoryName: cat?.name });
       setPayFor(null);
       setAmount('');
       setPayNotice('Payment recorded and the balance was updated.');

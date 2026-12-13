@@ -381,6 +381,9 @@ export interface Payment {
   reference: string;
   term: string;
   date: string;
+  /** Fee category this payment is allocated to (for per-category result gating). */
+  categoryId?: string;
+  categoryName?: string;
 }
 
 export type AnnouncementCategory =
@@ -501,11 +504,14 @@ interface DataState {
   engagementSettings: EngagementSettings;
   teacherAssignments: TeacherAssignment[];
   people: PortalPerson[];
+  /** Signature data URLs keyed by staff account legacy id, shareable so report cards print the right signer. */
+  staffSignatures: Record<string, string>;
   paymentPublicConfig: PaymentPublicConfig;
   setTeacherAssignments: (items: TeacherAssignment[]) => void;
   upsertTeacherAssignment: (item: TeacherAssignment) => void;
   upsertPerson: (data: PortalPerson) => void;
   removePerson: (id: string) => void;
+  setStaffSignature: (userId: string, signatureUrl: string | undefined) => void;
   setPaymentPublicConfig: (config: PaymentPublicConfig) => void;
   submitApplication: (
     data: Omit<AdmissionApplication, 'id' | 'reference' | 'status' | 'submittedAt'> & {
@@ -976,14 +982,14 @@ const seedApplications: AdmissionApplication[] = [
 ];
 
 const seedPayments: Payment[] = [
-  { id: 'pay-1', studentId: 'kok-1001', studentName: 'Zara Okafor', amount: 320000, method: 'Paystack', reference: 'PSK-889201', term: 'First Term', date: '2026-09-14' },
-  { id: 'pay-2', studentId: 'kok-1002', studentName: 'Chidera Ibrahim', amount: 150000, method: 'Bank Transfer', reference: 'TRF-551023', term: 'First Term', date: '2026-09-18' },
-  { id: 'pay-3', studentId: 'kok-1002', studentName: 'Chidera Ibrahim', amount: 150000, method: 'Paystack', reference: 'PSK-889455', term: 'Second Term', date: '2026-11-03' },
-  { id: 'pay-4', studentId: 'kok-1006', studentName: 'Emeka Eze', amount: 470000, method: 'Paystack', reference: 'PSK-890112', term: 'First Term', date: '2026-09-10' },
-  { id: 'pay-5', studentId: 'kok-1004', studentName: 'Tobi Adeyemi', amount: 180000, method: 'POS', reference: 'POS-210945', term: 'First Term', date: '2026-10-02' },
-  { id: 'pay-6', studentId: 'kok-1008', studentName: 'Khalid Ibrahim', amount: 200000, method: 'Bank Transfer', reference: 'TRF-551230', term: 'First Term', date: '2026-09-25' },
-  { id: 'pay-7', studentId: 'kok-1005', studentName: 'Halima Bello', amount: 150000, method: 'Cash', reference: 'CSH-003210', term: 'First Term', date: '2026-09-30' },
-  { id: 'pay-8', studentId: 'kok-1011', studentName: 'Rukayat Yusuf', amount: 250000, method: 'Paystack', reference: 'PSK-891004', term: 'First Term', date: '2026-09-27' },
+  { id: 'pay-1', studentId: 'kok-1001', studentName: 'Zara Okafor', amount: 320000, method: 'Paystack', reference: 'PSK-889201', term: 'First Term', date: '2026-09-14', categoryId: 'fc-1', categoryName: 'Tuition Fee' },
+  { id: 'pay-2', studentId: 'kok-1002', studentName: 'Chidera Ibrahim', amount: 150000, method: 'Bank Transfer', reference: 'TRF-551023', term: 'First Term', date: '2026-09-18', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
+  { id: 'pay-3', studentId: 'kok-1002', studentName: 'Chidera Ibrahim', amount: 150000, method: 'Paystack', reference: 'PSK-889455', term: 'Second Term', date: '2026-11-03', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
+  { id: 'pay-4', studentId: 'kok-1006', studentName: 'Emeka Eze', amount: 470000, method: 'Paystack', reference: 'PSK-890112', term: 'First Term', date: '2026-09-10', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
+  { id: 'pay-5', studentId: 'kok-1004', studentName: 'Tobi Adeyemi', amount: 180000, method: 'POS', reference: 'POS-210945', term: 'First Term', date: '2026-10-02', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
+  { id: 'pay-6', studentId: 'kok-1008', studentName: 'Khalid Ibrahim', amount: 200000, method: 'Bank Transfer', reference: 'TRF-551230', term: 'First Term', date: '2026-09-25', categoryId: 'fc-1', categoryName: 'Tuition Fee' },
+  { id: 'pay-7', studentId: 'kok-1005', studentName: 'Halima Bello', amount: 150000, method: 'Cash', reference: 'CSH-003210', term: 'First Term', date: '2026-09-30', categoryId: 'fc-1', categoryName: 'Tuition Fee' },
+  { id: 'pay-8', studentId: 'kok-1011', studentName: 'Rukayat Yusuf', amount: 250000, method: 'Paystack', reference: 'PSK-891004', term: 'First Term', date: '2026-09-27', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
 ];
 
 export const seedFeeCategories: FeeCategory[] = [
@@ -2396,6 +2402,8 @@ export const useDataStore = create<DataState>()(
       teacherAssignments: seedTeacherAssignments,
       people: JSON.parse(JSON.stringify(seedPeople)) as PortalPerson[],
       paymentPublicConfig: seedPaymentPublicConfig,
+      staffSignatures: {},
+      setStaffSignature: (_userId: string, _signatureUrl: string | undefined) => {},
       setTeacherAssignments: (items) => set({ teacherAssignments: items }),
       upsertTeacherAssignment: (item) =>
         set({
@@ -2454,7 +2462,15 @@ export const useDataStore = create<DataState>()(
       },
       updateStudent: (id, data) => set({ students: get().students.map((s) => (s.id === id ? { ...s, ...data } : s)) }),
       removeStudent: (id) => set({ students: get().students.filter((s) => s.id !== id) }),
-      recordPayment: ({ studentId, amount, method, term, reference }) => {
+      recordPayment: ({ studentId, amount, method, term, reference, categoryId, categoryName }: {
+        studentId: string;
+        amount: number;
+        method: Payment['method'];
+        term: string;
+        reference?: string;
+        categoryId?: string;
+        categoryName?: string;
+      }) => {
         const student = get().students.find((s) => s.id === studentId);
         if (!student) return;
         const ref =
@@ -2470,6 +2486,8 @@ export const useDataStore = create<DataState>()(
           reference: ref,
           term,
           date: new Date().toISOString().slice(0, 10),
+          categoryId,
+          categoryName,
         };
         set({
           payments: [payment, ...get().payments],
@@ -2929,16 +2947,16 @@ export function resultAccessGate(
   if (gated.length === 0) {
     return { allowed: true, totalBilled, shortfall: 0, gatedCategoryNames: [] };
   }
-  let requiredAmount = 0;
+  let totalRequired = 0;
   for (const c of gated) {
-    const req = Math.round((c.amount * (c.resultGatePercent ?? 0)) / 100);
-    requiredAmount += req;
+    const required = Math.round((c.amount * (c.resultGatePercent ?? 0)) / 100);
+    totalRequired += required;
   }
-  requiredAmount = Math.min(requiredAmount, totalBilled);
-  const shortfall = Math.max(0, requiredAmount - totalPaid);
+  totalRequired = Math.min(totalRequired, totalBilled);
+  const shortfall = Math.max(0, totalRequired - totalPaid);
   return {
     allowed: shortfall <= 0,
-    requiredAmount,
+    requiredAmount: totalRequired,
     totalBilled,
     shortfall,
     gatedCategoryNames: gated.map((c) => c.name + ' (' + c.resultGatePercent + '%)'),
