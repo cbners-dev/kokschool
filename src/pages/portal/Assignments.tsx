@@ -260,7 +260,7 @@ export default function PortalAssignments() {
                   : 'border-black/10 bg-white text-slate-500 hover:border-brand-red/40 hover:text-brand-red',
               )}
             >
-              {fullName(student)} Â· {student.className}
+              {fullName(student)} · {student.className}
             </button>
           ))}
         </div>
@@ -327,7 +327,7 @@ export default function PortalAssignments() {
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-brand-ink">{assignment.title}</p>
                     <p className="mt-0.5 text-[11px] text-slate-400">
-                      {assignment.subject} Â· {assignment.className} Â· {assignment.teacher}
+                      {assignment.subject} · {assignment.className} · {assignment.teacher}
                     </p>
                   </div>
                 </div>
@@ -368,7 +368,7 @@ export default function PortalAssignments() {
         open={Boolean(active)}
         onClose={() => setActiveId(null)}
         title={active?.title ?? ''}
-        description={active ? `${active.subject} Â· ${active.className} Â· Due ${formatDate(active.dueDate)}` : undefined}
+        description={active ? `${active.subject} · ${active.className} · Due ${formatDate(active.dueDate)}` : undefined}
         wide
       >
         {active && (
@@ -436,7 +436,7 @@ export default function PortalAssignments() {
                     {draftKey &&
                       (Object.values(answers).some((value) => value?.trim()) || fileName) && (
                         <p className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Draft saved on this device â€” you can close and
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Draft saved on this device — you can close and
                           finish later, even with limited connectivity.
                         </p>
                       )}
@@ -481,7 +481,7 @@ export default function PortalAssignments() {
                           <div>
                             <p className="text-[12px] font-bold text-brand-ink">{fullName(student)}</p>
                             <p className="text-[10px] text-slate-400">
-                              {student.className} Â· Submitted {formatDateTime(submission.submittedAt)}
+                              {student.className} · Submitted {formatDateTime(submission.submittedAt)}
                             </p>
                           </div>
                           <Badge tone={submission.score !== undefined ? 'emerald' : 'amber'}>

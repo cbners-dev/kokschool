@@ -264,7 +264,7 @@ export default function PortalFees() {
       : '<tr><td colspan="5" style="text-align:center;color:#999">No payments recorded yet</td></tr>';
     const win = window.open('', '_blank', 'width=760,height=900');
     if (!win) return;
-    win.document.write(`<!doctype html><html><head><meta charset="utf-8" /><title>Statement ΓÇö ${student.firstName} ${student.surname}</title>
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8" /><title>Statement — ${student.firstName} ${student.surname}</title>
       <style>
         body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4;margin:0;padding:32px;color:#111}
         .card{max-width:680px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e6e6e6}
@@ -494,12 +494,12 @@ export default function PortalFees() {
       <Modal
         open={!!payFor}
         onClose={() => setPayFor(null)}
-        title={payFor ? `Payment ΓÇö ${fullName(payFor)}` : ''}
+        title={payFor ? `Payment — ${fullName(payFor)}` : ''}
         description={payFor ? `Outstanding balance: ${naira(feeBalance(payFor))}` : undefined}
       >
         {payFor && (
           <form onSubmit={submitPayment} className="space-y-4">
-            <Field label="Amount (Γéª)" required>
+            <Field label="Amount (₦)" required>
               <input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} className={fieldClass} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -539,7 +539,7 @@ export default function PortalFees() {
               <button type="button" onClick={() => setPayFor(null)} disabled={paying} className="btn-outline !py-2.5 text-[13px] disabled:opacity-60">Cancel</button>
               <button type="submit" disabled={paying} className="btn-primary !py-2.5 text-[13px] disabled:opacity-60">
                 {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-                {paying ? 'ConfirmingΓÇª' : method === 'Paystack' && isFamily ? 'Pay securely' : 'Confirm payment'}
+                {paying ? 'Confirming…' : method === 'Paystack' && isFamily ? 'Pay securely' : 'Confirm payment'}
               </button>
             </div>
           </form>
