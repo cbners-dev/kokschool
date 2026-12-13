@@ -41,6 +41,7 @@ import { Badge, statusTone } from '@/components/portal/ui';
 import { daysUntil, formatDateTime, ordinal, pointsBalance, quizStatus } from '@/lib/engagement';
 import { canAccessFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
+import { firstNameOf } from '@/lib/names';
 
 export default function PortalDashboard() {
   const user = useAuthStore((s) => s.user);
@@ -313,7 +314,7 @@ export default function PortalDashboard() {
 
   const admissionListVisible = canSee('admissions');
 
-  const firstName = user.name.split(' ')[0];
+  const firstName = firstNameOf(user.name);
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening';
 
   return (
