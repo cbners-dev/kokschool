@@ -9,12 +9,12 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   useDataStore,
   type Competition,
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
-import { ALL_CLASSES, divisionForClass, formatDate, ordinal } from '@/lib/engagement';
+import { ALL_CLASSES, CLASSES_BY_DIVISION, divisionForClass, formatDate, ordinal } from '@/lib/engagement';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 const emptyForm = {
@@ -32,6 +32,7 @@ const emptyForm = {
 
 export default function PortalCompetitions() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const {
     students,
     competitions,
@@ -53,9 +54,12 @@ export default function PortalCompetitions() {
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
+    return students.filter((s) => s.division === activeDivision);
+  }, [students, user, isFamily, activeDivision, canSwitch]);
 
   const familyClasses = useMemo(() => new Set(scopedStudents.map((s) => s.className)), [scopedStudents]);
 
@@ -69,9 +73,9 @@ export default function PortalCompetitions() {
       );
     }
     return competitions.filter((competition) =>
-      competition.classes.some((className) => canAccessDivision(user.division, divisionForClass(className))),
+      competition.classes.some((className) => divisionForClass(className) === activeDivision),
     );
-  }, [competitions, user, isFamily, familyClasses, scopedStudents]);
+  }, [competitions, user, isFamily, familyClasses, scopedStudents, activeDivision]);
 
   const active = scopedCompetitions.find((competition) => competition.id === activeId) ?? null;
 
@@ -164,7 +168,15 @@ export default function PortalCompetitions() {
           </p>
         </div>
         {canManage && (
-          <button type="button" onClick={() => setShowCreate(true)} className="btn-primary !py-2.5 text-[13px]">
+          <button
+            type="button"
+            onClick={() => {
+              const divisionClasses = CLASSES_BY_DIVISION[activeDivision];
+              setForm({ ...emptyForm, classes: divisionClasses.slice(0, 4) });
+              setShowCreate(true);
+            }}
+            className="btn-primary !py-2.5 text-[13px]"
+          >
             <Plus className="h-4 w-4" /> Create competition
           </button>
         )}
@@ -398,7 +410,7 @@ export default function PortalCompetitions() {
           <div>
             <p className="mb-2 text-xs font-bold text-brand-ink">Participating classes</p>
             <div className="flex flex-wrap gap-2">
-              {ALL_CLASSES.map((className) => {
+              {ALL_CLASSES.filter((className) => divisionForClass(className) === activeDivision).map((className) => {
                 const checked = form.classes.includes(className);
                 return (
                   <label

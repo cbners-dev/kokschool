@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Award, Printer, Search } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   divisionName,
   fullName,
   getTeacherAssignment,
@@ -17,10 +16,12 @@ import {
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { canManage } from '@/lib/access';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 export default function PortalResults() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const { students, results, feeCategories, payments, teacherAssignments, upsertTermResult } = useDataStore();
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -33,13 +34,16 @@ export default function PortalResults() {
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
     return students.filter((s) => {
-      if (!canAccessDivision(user.division, s.division)) return false;
+      if (s.division !== activeDivision) return false;
       if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
       return true;
     });
-  }, [students, user, isFamily, myClasses]);
+  }, [students, user, isFamily, myClasses, activeDivision, canSwitch]);
 
   const [entryClass, setEntryClass] = useState('');
   const [entrySession, setEntrySession] = useState('2025/2026');
@@ -58,7 +62,7 @@ export default function PortalResults() {
 
   const loadEntryRows = (studentId: string, className: string, session: string, term: string) => {
     const existing = results.find((r) => r.studentId === studentId && r.session === session && r.term === term);
-    const classStudents = students.filter((s) => s.className === className);
+    const classStudents = students.filter((s) => s.className === className && s.division === activeDivision);
     const fromClass = classStudents.flatMap((s) => (results.find((r)=>r.studentId===s.id && r.session===session && r.term===term)?.subjects ?? []).map((x)=>x.subject));
     const baseSubjects = existing?.subjects?.map((x)=>x.subject) ?? [...new Set(fromClass)];
     const subjectPool = (user?.role === 'TEACHER' && mySubjects.length > 0)

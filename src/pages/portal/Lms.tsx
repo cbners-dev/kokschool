@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   divisionName,
   fullName,
   useDataStore,
@@ -23,6 +22,7 @@ import {
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { canManage as canManageFeature } from '@/lib/access';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 const TYPES: MaterialType[] = ['Note', 'Video', 'Assignment', 'Quiz', 'Practice Test'];
@@ -53,6 +53,7 @@ const emptyMaterial = {
 
 export default function PortalLms() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const { students, materials, addMaterial, removeMaterial } = useDataStore();
   const [search, setSearch] = useState('');
   const [type, setType] = useState<'All' | MaterialType>('All');
@@ -65,9 +66,12 @@ export default function PortalLms() {
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
+    return students.filter((s) => s.division === activeDivision);
+  }, [students, user, isFamily, activeDivision, canSwitch]);
 
   const classes = useMemo(
     () => [...new Set(scopedStudents.map((s) => s.className))].sort(),
@@ -78,10 +82,10 @@ export default function PortalLms() {
     if (!user) return [];
     if (isFamily) {
       const classSet = new Set(scopedStudents.map((s) => s.className));
-      return materials.filter((m) => classSet.has(m.className));
+      return materials.filter((m) => classSet.has(m.className) && (!canSwitch || m.division === activeDivision));
     }
-    return materials.filter((m) => canAccessDivision(user.division, m.division));
-  }, [materials, user, isFamily, scopedStudents]);
+    return materials.filter((m) => m.division === activeDivision);
+  }, [materials, user, isFamily, scopedStudents, activeDivision, canSwitch]);
 
   const visible = scopedMaterials
     .filter((m) => (className === 'ALL' ? true : m.className === className))
@@ -96,9 +100,9 @@ export default function PortalLms() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim() || !form.subject.trim() || !form.description.trim()) return;
-    addMaterial({ ...form, author: user?.name ?? 'Academic Office' });
+    addMaterial({ ...form, division: activeDivision, author: user?.name ?? 'Academic Office' });
     setShowAdd(false);
-    setForm(emptyMaterial);
+    setForm({ ...emptyMaterial, division: activeDivision, className: classesByDivision[activeDivision][0] });
   };
 
   if (!user) return null;
@@ -115,7 +119,7 @@ export default function PortalLms() {
           </p>
         </div>
         {canManage && (
-          <button type="button" className="btn-primary !py-2.5 text-[13px]" onClick={() => setShowAdd(true)}>
+          <button type="button" className="btn-primary !py-2.5 text-[13px]" onClick={() => { setForm({ ...emptyMaterial, division: activeDivision, className: classesByDivision[activeDivision][0] }); setShowAdd(true); }}>
             <Plus className="h-4 w-4" /> Add material
           </button>
         )}
@@ -259,17 +263,7 @@ export default function PortalLms() {
               <input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className={fieldClass} />
             </Field>
             <Field label="Division" required>
-              <select
-                value={form.division}
-                onChange={(e) => {
-                  const d = e.target.value as DivisionKey;
-                  setForm({ ...form, division: d, className: classesByDivision[d][0] });
-                }}
-                className={fieldClass}
-              >
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={divisionName(activeDivision)} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Class" required>
               <select value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} className={fieldClass}>

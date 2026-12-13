@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   fullName,
   getTeacherAssignment,
   teacherClassNames,
@@ -19,6 +18,7 @@ import {
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { QuestionBuilder, QuestionPlayer } from '@/components/portal/Learning';
 import { blankQuestion } from '@/lib/questions';
+import { useActiveDivision } from '@/lib/division';
 import {
   CLASSES_BY_DIVISION,
   formatDateTime,
@@ -62,6 +62,7 @@ const formatSeconds = (seconds: number) => {
 
 export default function PortalQuizzes() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const {
     students,
     quizzes,
@@ -94,13 +95,16 @@ export default function PortalQuizzes() {
   const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
     return students.filter((s) => {
-      if (!canAccessDivision(user.division, s.division)) return false;
+      if (s.division !== activeDivision) return false;
       if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
       return true;
     });
-  }, [students, user, isFamily, myClasses]);
+  }, [students, user, isFamily, myClasses, activeDivision, canSwitch]);
 
   const activeStudent = isFamily
     ? scopedStudents.find((s) => s.id === familyStudentId) ?? scopedStudents[0] ?? null
@@ -112,11 +116,11 @@ export default function PortalQuizzes() {
     if (!user) return [];
     if (isFamily) return quizzes.filter((quiz) => classSet.has(quiz.className));
     return quizzes.filter((quiz) => {
-      if (!canAccessDivision(user.division, quiz.division)) return false;
+      if (quiz.division !== activeDivision) return false;
       if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(quiz.className);
       return true;
     });
-  }, [quizzes, user, isFamily, classSet, myClasses]);
+  }, [quizzes, user, isFamily, classSet, myClasses, activeDivision]);
 
   const selectedQuiz =
     scopedQuizzes.find((quiz) => quiz.id === selectedQuizId) ?? scopedQuizzes[0] ?? null;
@@ -237,7 +241,7 @@ export default function PortalQuizzes() {
       title: form.title,
       weekLabel: form.weekLabel,
       subject: form.subject,
-      division: form.division,
+      division: activeDivision,
       className: form.className,
       opensAt: opens.toISOString(),
       closesAt: closes.toISOString(),
@@ -247,7 +251,7 @@ export default function PortalQuizzes() {
       questions: questions.filter((q) => q.prompt.trim()),
     });
     setShowCreate(false);
-    setForm({ ...emptyForm, ...defaultWindow() });
+    setForm({ ...emptyForm, ...defaultWindow(), division: activeDivision, className: CLASSES_BY_DIVISION[activeDivision][0] });
     setQuestions([blankQuestion('Multiple choice')]);
   };
 
@@ -263,7 +267,14 @@ export default function PortalQuizzes() {
           </p>
         </div>
         {canManage && (
-          <button type="button" onClick={() => setShowCreate(true)} className="btn-primary !py-2.5 text-[13px]">
+          <button
+            type="button"
+            onClick={() => {
+              setForm({ ...emptyForm, ...defaultWindow(), division: activeDivision, className: CLASSES_BY_DIVISION[activeDivision][0] });
+              setShowCreate(true);
+            }}
+            className="btn-primary !py-2.5 text-[13px]"
+          >
             <Plus className="h-4 w-4" /> Schedule quiz
           </button>
         )}
@@ -569,17 +580,7 @@ export default function PortalQuizzes() {
               <input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className={fieldClass} />
             </Field>
             <Field label="Division" required>
-              <select
-                value={form.division}
-                onChange={(e) => {
-                  const division = e.target.value as DivisionKey;
-                  setForm({ ...form, division, className: CLASSES_BY_DIVISION[division][0] });
-                }}
-                className={fieldClass}
-              >
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={activeDivision === 'NURSERY_PRIMARY' ? 'Nursery & Primary' : 'International High School'} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Class" required>
               <select value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} className={fieldClass}>

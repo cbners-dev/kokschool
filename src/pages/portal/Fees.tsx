@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { AlertCircle, CreditCard, Download, FileText, Loader2, Printer, Receipt, Search, Tags, Wallet } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   currentTerm,
   divisionName,
   feeBalance,
@@ -17,6 +16,7 @@ import {
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
 import { canManage } from '@/lib/access';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 import { refreshData } from '@/lib/dataSync';
 import { isPaystackConfigured, makePaymentReference, resolvePaystackPublicKey, startPaystackCheckout } from '@/lib/payments';
@@ -24,9 +24,9 @@ import { supabase } from '@/lib/supabase';
 
 export default function PortalFees() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const { students, payments, recordPayment, paymentPublicConfig } = useDataStore();
   const [search, setSearch] = useState('');
-  const [division, setDivision] = useState<'ALL' | DivisionKey>('ALL');
   const [payFor, setPayFor] = useState<Student | null>(null);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<Payment['method']>('Paystack');
@@ -44,21 +44,23 @@ export default function PortalFees() {
 
   const scoped = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
+    return students.filter((s) => s.division === activeDivision);
+  }, [students, user, isFamily, activeDivision, canSwitch]);
 
   const visible = useMemo(
     () =>
       scoped
-        .filter((s) => (division === 'ALL' ? true : s.division === division))
         .filter((s) => {
           const q = search.trim().toLowerCase();
           if (!q) return true;
           return `${s.firstName} ${s.surname} ${s.admissionNo} ${s.className}`.toLowerCase().includes(q);
         })
         .sort((a, b) => b.feesTotal - a.feesTotal),
-    [scoped, division, search],
+    [scoped, search],
   );
 
   const ids = new Set(scoped.map((s) => s.id));
@@ -339,12 +341,10 @@ export default function PortalFees() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search student or admission number" className={`${fieldClass} pl-10`} />
           </div>
-          {!isFamily && user.division === 'ALL' && (
-            <select value={division} onChange={(e) => setDivision(e.target.value as typeof division)} className={`${fieldClass} sm:w-56`}>
-              <option value="ALL">Both divisions</option>
-              <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-              <option value="HIGH_SCHOOL">High School</option>
-            </select>
+          {!isFamily && (
+            <span className="inline-flex items-center rounded-xl border border-black/10 bg-white px-3 py-2 text-[11px] font-bold text-brand-ink sm:w-56">
+              {divisionName(activeDivision)}
+            </span>
           )}
         </div>
 

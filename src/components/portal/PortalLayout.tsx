@@ -44,6 +44,8 @@ import { useNotificationReads } from '@/lib/notificationReads';
 import { useAuthStore, ROLE_LABELS, DIVISION_LABELS, type Role } from '@/store/useAuthStore';
 import { currentSession, currentTerm, useDataStore } from '@/store/useDataStore';
 import { canAccessFeature, type Feature } from '@/lib/access';
+import { useActiveDivision } from '@/lib/division';
+import { DivisionSwitch } from '@/components/portal/DivisionSwitch';
 
 interface NavItem {
   label: string;
@@ -211,6 +213,7 @@ export function PortalLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
+  const { division: activeDivision } = useActiveDivision();
   const enquiries = useDataStore((s) => s.enquiries);
   const announcements = useDataStore((s) => s.announcements);
   const students = useDataStore((s) => s.students);
@@ -246,7 +249,7 @@ export function PortalLayout() {
   const groups = navFor(user.role);
   const notifications = buildNotifications({
     role: user.role,
-    division: user.division,
+    division: activeDivision,
     linkedStudentIds: user.linkedStudentIds,
     students,
     announcements,
@@ -345,7 +348,7 @@ export function PortalLayout() {
         </main>
         <footer className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 pb-24 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8 lg:pb-8">
           <p>© {new Date().getFullYear()} King of Kings International City Schools — Digital School Platform</p>
-          <p>Division: {DIVISION_LABELS[user.division]}</p>
+          <p>Division: {DIVISION_LABELS[activeDivision]}</p>
         </footer>
       </div>
 
@@ -448,6 +451,7 @@ function SidebarBody({
   badges: Record<string, number>;
 }) {
   const location = useLocation();
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const storageKey = `kok:portal-nav:${user.role}`;
 
   const dashboardGroup = groups.find((g) => g.items.some((i) => i.feature === 'dashboard'));
@@ -505,12 +509,16 @@ function SidebarBody({
           <span className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-gold">
             {ROLE_LABELS[user.role]}
           </span>
-          {user.division !== 'ALL' && (
-            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white/60">
-              {DIVISION_LABELS[user.division]}
-            </span>
-          )}
+          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white/60">
+            {DIVISION_LABELS[activeDivision]}
+          </span>
         </div>
+        {canSwitch && (
+          <div className="mt-3">
+            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white/30">Viewing school</p>
+            <DivisionSwitch inverse className="w-full justify-center" />
+          </div>
+        )}
       </div>
 
       {/* Dashboard stays pinned while the rest of the menu scrolls. */}
@@ -654,6 +662,7 @@ function Topbar({
   sidebarCollapsed: boolean;
 }) {
   const { user, logout } = useAuthStore();
+  const { canSwitch } = useActiveDivision();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -698,6 +707,8 @@ function Topbar({
           <h1 className="truncate text-base font-bold text-brand-ink sm:text-lg">{meta.title}</h1>
           <p className="hidden truncate text-[11px] text-slate-400 sm:block">{meta.subtitle}</p>
         </div>
+
+        {canSwitch && <DivisionSwitch className="hidden sm:inline-flex" />}
 
         <ThemeToggle />
 

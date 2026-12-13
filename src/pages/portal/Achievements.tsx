@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   fullName,
   useDataStore,
   type PointCategory,
@@ -17,6 +16,7 @@ import {
 import { Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { Icon } from '@/components/ui/Icon';
 import { formatDate, ordinal, pointsBalance } from '@/lib/engagement';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 const categories: PointCategory[] = [
@@ -31,6 +31,7 @@ const categories: PointCategory[] = [
 
 export default function PortalAchievements() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const {
     students,
     pointEntries,
@@ -66,9 +67,12 @@ export default function PortalAchievements() {
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
+    return students.filter((s) => s.division === activeDivision);
+  }, [students, user, isFamily, activeDivision, canSwitch]);
 
   const activeStudent = isFamily
     ? scopedStudents.find((s) => s.id === familyStudentId) ?? scopedStudents[0] ?? null

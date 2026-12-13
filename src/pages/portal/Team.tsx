@@ -4,6 +4,7 @@ import { fullName, teacherClassNames, useDataStore, type PortalPerson } from '@/
 import { DEMO_ACCOUNTS, DIVISION_LABELS, ROLE_LABELS, useAuthStore, type Division } from '@/store/useAuthStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { STAFF_PERMISSION_ROWS, canManage } from '@/lib/access';
+import { divisionMatches, useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 const staffColumns = [
@@ -28,12 +29,19 @@ type PersonDraft = {
   active: boolean;
 };
 
-const emptyPerson = (role: PortalPerson['role']): PersonDraft => ({
-  id: null, name: '', email: '', role, division: role === 'ADMIN_PRIMARY' ? 'NURSERY_PRIMARY' : role === 'ADMIN_SECONDARY' ? 'HIGH_SCHOOL' : 'ALL', title: '', phone: '', linkedStudentIds: '', active: true,
+const emptyPerson = (role: PortalPerson['role'], division: Division = 'ALL'): PersonDraft => ({
+  id: null, name: '', email: '', role,
+  division:
+    role === 'ADMIN_PRIMARY' ? 'NURSERY_PRIMARY'
+      : role === 'ADMIN_SECONDARY' ? 'HIGH_SCHOOL'
+        : role === 'TEACHER' ? division
+          : 'ALL',
+  title: '', phone: '', linkedStudentIds: '', active: true,
 });
 
 export default function PortalTeam() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision } = useActiveDivision();
   const { students, teacherAssignments, upsertTeacherAssignment, people, upsertPerson, removePerson, updateStudent, removeStudent } = useDataStore();
   const canEdit = canManage(user?.role, 'team');
   const [tab, setTab] = useState<'students' | 'parents' | 'staff' | 'teachers'>('students');
@@ -57,24 +65,45 @@ export default function PortalTeam() {
     return [...byEmail.values()].sort((a,b)=>a.name.localeCompare(b.name));
   }, [people]);
 
-  const staffAccounts = useMemo(() => allPeople.filter((a) => !['PARENT', 'STUDENT'].includes(a.role)), [allPeople]);
-  const teacherAccounts = useMemo(() => allPeople.filter((a) => a.role === 'TEACHER'), [allPeople]);
-  const parentAccounts = useMemo(() => allPeople.filter((a) => a.role === 'PARENT'), [allPeople]);
+  const divisionStudents = useMemo(
+    () => students.filter((st) => st.division === activeDivision),
+    [students, activeDivision],
+  );
+
+  const staffAccounts = useMemo(
+    () => allPeople.filter((a) => !['PARENT', 'STUDENT'].includes(a.role) && divisionMatches(activeDivision, a.division)),
+    [allPeople, activeDivision],
+  );
+  const teacherAccounts = useMemo(
+    () => allPeople.filter((a) => a.role === 'TEACHER' && divisionMatches(activeDivision, a.division)),
+    [allPeople, activeDivision],
+  );
+  const parentAccounts = useMemo(
+    () =>
+      allPeople.filter((a) => {
+        if (a.role !== 'PARENT') return false;
+        const ids = new Set(a.linkedStudentIds ?? []);
+        return divisionStudents.some(
+          (st) => ids.has(st.id) || st.guardianEmail?.toLowerCase() === a.email.toLowerCase(),
+        );
+      }),
+    [allPeople, divisionStudents],
+  );
 
   const filteredStudents = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return students;
-    return students.filter((st) => `${fullName(st)} ${st.admissionNo} ${st.className} ${st.guardianName} ${st.guardianEmail ?? ''}`.toLowerCase().includes(needle));
-  }, [students, q]);
+    if (!needle) return divisionStudents;
+    return divisionStudents.filter((st) => `${fullName(st)} ${st.admissionNo} ${st.className} ${st.guardianName} ${st.guardianEmail ?? ''}`.toLowerCase().includes(needle));
+  }, [divisionStudents, q]);
 
   const filteredParents = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return parentAccounts.filter((a) => {
-      const wards = students.filter((st) => (a.linkedStudentIds ?? []).includes(st.id) || st.guardianEmail?.toLowerCase() === a.email.toLowerCase());
+      const wards = divisionStudents.filter((st) => (a.linkedStudentIds ?? []).includes(st.id) || st.guardianEmail?.toLowerCase() === a.email.toLowerCase());
       const hay = `${a.name} ${a.email} ${wards.map((w) => fullName(w)).join(' ')}`.toLowerCase();
       return !needle || hay.includes(needle);
     });
-  }, [parentAccounts, students, q]);
+  }, [parentAccounts, divisionStudents, q]);
 
   const filteredStaff = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -115,7 +144,7 @@ export default function PortalTeam() {
 
   const openAddPerson = () => {
     const role: PortalPerson['role'] = tab === 'parents' ? 'PARENT' : tab === 'teachers' ? 'TEACHER' : 'REGISTRAR';
-    setEditingPerson(emptyPerson(role));
+    setEditingPerson(emptyPerson(role, activeDivision));
   };
   const openEditPerson = (p: PortalPerson) => {
     setEditingPerson({ id: p.id, name: p.name, email: p.email, role: p.role, division: p.division, title: p.title ?? '', phone: p.phone ?? '', linkedStudentIds: (p.linkedStudentIds ?? []).join(', '), active: p.active !== false });
@@ -235,7 +264,7 @@ export default function PortalTeam() {
               </thead>
               <tbody>
                 {filteredParents.map((a) => {
-                  const wards = students.filter((st) => (a.linkedStudentIds ?? []).includes(st.id) || st.guardianEmail?.toLowerCase() === a.email.toLowerCase());
+                  const wards = divisionStudents.filter((st) => (a.linkedStudentIds ?? []).includes(st.id) || st.guardianEmail?.toLowerCase() === a.email.toLowerCase());
                   return (
                     <tr key={a.id} className="border-t border-black/5">
                       <td className="px-4 py-3"><span className="font-bold text-brand-ink">{a.name}</span><span className="block text-[10px] text-slate-400">{a.title || 'Parent / Guardian'}</span></td>
@@ -372,9 +401,8 @@ export default function PortalTeam() {
               </Field>
               <Field label="Division scope" required>
                 <select className={fieldClass} value={editingPerson.division} onChange={(e)=>setEditingPerson({...editingPerson, division:e.target.value as Division})}>
+                  <option value={activeDivision}>{DIVISION_LABELS[activeDivision]}</option>
                   <option value="ALL">All divisions</option>
-                  <option value="NURSERY_PRIMARY">Nursery & Primary</option>
-                  <option value="HIGH_SCHOOL">High School</option>
                 </select>
               </Field>
               <Field label="Title / position"><input className={fieldClass} value={editingPerson.title} onChange={(e)=>setEditingPerson({...editingPerson,title:e.target.value})} placeholder="e.g. Class Teacher, Bursar" /></Field>

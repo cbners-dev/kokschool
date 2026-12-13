@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   divisionName,
   fullName,
   getTeacherAssignment,
@@ -35,10 +34,12 @@ import {
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Panel } from '@/components/portal/ui';
 import { ordinal, pointsBalance } from '@/lib/engagement';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 export default function PortalProgress() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const {
     students,
     results,
@@ -64,13 +65,16 @@ export default function PortalProgress() {
   const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
     return students.filter((s) => {
-      if (!canAccessDivision(user.division, s.division)) return false;
+      if (s.division !== activeDivision) return false;
       if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
       return true;
     });
-  }, [students, user, isFamily, myClasses]);
+  }, [students, user, isFamily, myClasses, activeDivision, canSwitch]);
 
   const activeStudent = isFamily
     ? scopedStudents.find((s) => s.id === familyStudentId) ?? scopedStudents[0] ?? null
@@ -483,7 +487,7 @@ export default function PortalProgress() {
                       const peers = students.filter(
                         (student) =>
                           student.className === className &&
-                          canAccessDivision(user.division, student.division),
+                          student.division === activeDivision,
                       );
                       const averages = peers
                         .map((student) => {

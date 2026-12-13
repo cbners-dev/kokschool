@@ -7,8 +7,9 @@ import {
   type AnnouncementCategory,
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
-import { DIVISION_LABELS, type Division } from '@/store/useAuthStore';
-import { ALL_CLASSES, CLASSES_BY_DIVISION } from '@/lib/engagement';
+import { DIVISION_LABELS } from '@/store/useAuthStore';
+import { CLASSES_BY_DIVISION } from '@/lib/engagement';
+import { divisionMatches, useActiveDivision } from '@/lib/division';
 
 const categories: AnnouncementCategory[] = [
   'General notice',
@@ -25,13 +26,14 @@ const empty = {
   title: '',
   body: '',
   audience: 'Everyone' as Announcement['audience'],
-  division: 'ALL' as Division,
+  division: 'NURSERY_PRIMARY' as Announcement['division'],
   className: '',
   category: 'General notice' as AnnouncementCategory,
 };
 
 export default function PortalAnnouncements() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const { announcements, addAnnouncement, removeAnnouncement, students } = useDataStore();
   const [showNew, setShowNew] = useState(false);
   const [form, setForm] = useState(empty);
@@ -44,10 +46,14 @@ export default function PortalAnnouncements() {
     if (user.role !== 'PARENT' && user.role !== 'STUDENT') return new Set<string>();
     return new Set(
       students
-        .filter((student) => (user.linkedStudentIds ?? []).includes(student.id))
+        .filter(
+          (student) =>
+            (user.linkedStudentIds ?? []).includes(student.id) &&
+            (!canSwitch || student.division === activeDivision),
+        )
         .map((student) => student.className),
     );
-  }, [students, user]);
+  }, [students, user, canSwitch, activeDivision]);
 
   const visible = useMemo(() => {
     if (!user) return [];
@@ -59,12 +65,11 @@ export default function PortalAnnouncements() {
           if (a.audience !== 'Everyone' && a.audience !== audience) return false;
           if (a.className && !familyClasses.has(a.className)) return false;
         }
-        if (user.division !== 'ALL') return a.division === 'ALL' || a.division === user.division;
-        return true;
+        return divisionMatches(activeDivision, a.division);
       })
       .filter((a) => (categoryFilter === 'All' ? true : (a.category ?? 'General notice') === categoryFilter))
       .sort((a, b) => (a.date < b.date ? 1 : -1));
-  }, [announcements, user, familyClasses, categoryFilter]);
+  }, [announcements, user, familyClasses, categoryFilter, activeDivision]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,13 +78,13 @@ export default function PortalAnnouncements() {
       title: form.title,
       body: form.body,
       audience: form.audience,
-      division: form.division,
+      division: activeDivision,
       className: form.className || undefined,
       category: form.category,
       author: user?.name ?? 'School Administration',
     });
     setShowNew(false);
-    setForm(empty);
+    setForm({ ...empty, division: activeDivision });
   };
 
   return (
@@ -90,7 +95,7 @@ export default function PortalAnnouncements() {
           <p className="mt-1 text-sm text-slate-500">School notices, reminders and updates for your community.</p>
         </div>
         {canPost && (
-          <button type="button" onClick={() => setShowNew(true)} className="btn-primary !py-2.5 text-[13px]">
+          <button type="button" onClick={() => { setForm({ ...empty, division: activeDivision }); setShowNew(true); }} className="btn-primary !py-2.5 text-[13px]">
             <Plus className="h-4 w-4" /> New announcement
           </button>
         )}
@@ -178,16 +183,12 @@ export default function PortalAnnouncements() {
               </select>
             </Field>
             <Field label="Division" required>
-              <select value={form.division} onChange={(e) => setForm({ ...form, division: e.target.value as Division, className: '' })} className={fieldClass}>
-                <option value="ALL">Both divisions</option>
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={DIVISION_LABELS[activeDivision]} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Class targeting" hint="Leave blank to reach the whole division.">
               <select value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} className={fieldClass}>
                 <option value="">All classes</option>
-                {(form.division === 'ALL' ? ALL_CLASSES : CLASSES_BY_DIVISION[form.division]).map((className) => (
+                {(CLASSES_BY_DIVISION[activeDivision]).map((className) => (
                   <option key={className} value={className}>{className}</option>
                 ))}
               </select>

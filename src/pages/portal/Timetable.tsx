@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { CalendarDays, Clock, MapPin, Plus, Trash2, UserRound } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   divisionName,
   fullName,
   getTeacherAssignment,
@@ -14,6 +13,7 @@ import {
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { canManage as canManageFeature } from '@/lib/access';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 const DAYS: Weekday[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
@@ -36,6 +36,7 @@ const emptySlot = {
 
 export default function PortalTimetable() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const { students, timetable, addTimetableSlot, removeTimetableSlot, teacherAssignments } = useDataStore();
   const [selectedClass, setSelectedClass] = useState<string>('');
   const [showAdd, setShowAdd] = useState(false);
@@ -48,13 +49,16 @@ export default function PortalTimetable() {
   const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
     return students.filter((s) => {
-      if (!canAccessDivision(user.division, s.division)) return false;
+      if (s.division !== activeDivision) return false;
       if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
       return true;
     });
-  }, [students, user, isFamily, myClasses]);
+  }, [students, user, isFamily, myClasses, activeDivision, canSwitch]);
 
   const classes = useMemo(
     () => [...new Set(scopedStudents.map((s) => s.className))].sort(),
@@ -63,7 +67,7 @@ export default function PortalTimetable() {
 
   const activeClass = selectedClass || classes[0] || '';
 
-  const slots = timetable.filter((slot) => slot.className === activeClass);
+  const slots = timetable.filter((slot) => slot.className === activeClass && slot.division === activeDivision);
   const times = [...new Set(slots.map((s) => `${s.start}|${s.end}`))]
     .sort()
     .map((t) => {
@@ -76,7 +80,7 @@ export default function PortalTimetable() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.subject.trim() || !form.teacher.trim()) return;
-    addTimetableSlot({ ...form, room: form.room || `Block ${form.division === 'NURSERY_PRIMARY' ? 'A' : 'B'}` });
+    addTimetableSlot({ ...form, division: activeDivision, room: form.room || `Block ${activeDivision === 'NURSERY_PRIMARY' ? 'A' : 'B'}` });
     setShowAdd(false);
     setForm(emptySlot);
   };
@@ -95,7 +99,14 @@ export default function PortalTimetable() {
           </p>
         </div>
         {canManage && (
-          <button type="button" className="btn-primary !py-2.5 text-[13px]" onClick={() => setShowAdd(true)}>
+          <button
+            type="button"
+            className="btn-primary !py-2.5 text-[13px]"
+            onClick={() => {
+              setForm({ ...emptySlot, division: activeDivision, className: classesByDivision[activeDivision][0] });
+              setShowAdd(true);
+            }}
+          >
             <Plus className="h-4 w-4" /> Add lesson
           </button>
         )}
@@ -159,7 +170,7 @@ export default function PortalTimetable() {
       </Panel>
 
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-        <Badge tone="gold">{divisionName(scopedStudents[0]?.division ?? 'NURSERY_PRIMARY')}</Badge>
+        <Badge tone="gold">{divisionName(activeDivision)}</Badge>
         <span>{slots.length} lessons scheduled for {activeClass}. Today is {today}.</span>
       </div>
 
@@ -167,17 +178,7 @@ export default function PortalTimetable() {
         <form onSubmit={submit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Division" required>
-              <select
-                value={form.division}
-                onChange={(e) => {
-                  const d = e.target.value as DivisionKey;
-                  setForm({ ...form, division: d, className: classesByDivision[d][0] });
-                }}
-                className={fieldClass}
-              >
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={divisionName(activeDivision)} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Class" required>
               <select value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} className={fieldClass}>

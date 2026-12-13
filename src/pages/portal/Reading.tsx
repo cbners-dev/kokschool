@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   fullName,
   useDataStore,
   type DivisionKey,
@@ -24,6 +23,7 @@ import { QuestionBuilder, QuestionPlayer } from '@/components/portal/Learning';
 import { blankQuestion } from '@/lib/questions';
 import { formatDate } from '@/lib/engagement';
 import { canManage as canManageFeature } from '@/lib/access';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 const categories: ReadingCategory[] = [
@@ -58,6 +58,7 @@ const formatIcon = {
 
 export default function PortalReading() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const {
     students,
     readingResources,
@@ -84,9 +85,12 @@ export default function PortalReading() {
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
+    return students.filter((s) => s.division === activeDivision);
+  }, [students, user, isFamily, activeDivision, canSwitch]);
 
   const activeStudent = isFamily
     ? scopedStudents.find((s) => s.id === familyStudentId) ?? scopedStudents[0] ?? null
@@ -99,9 +103,9 @@ export default function PortalReading() {
 
   const scopedResources = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return readingResources.filter((resource) => divisionSet.has(resource.division));
-    return readingResources.filter((resource) => canAccessDivision(user.division, resource.division));
-  }, [readingResources, user, isFamily, divisionSet]);
+    if (isFamily && !canSwitch) return readingResources.filter((resource) => divisionSet.has(resource.division));
+    return readingResources.filter((resource) => resource.division === activeDivision);
+  }, [readingResources, user, isFamily, divisionSet, activeDivision, canSwitch]);
 
   const visible = scopedResources
     .filter((resource) => (category === 'All' ? true : resource.category === category))
@@ -145,7 +149,7 @@ export default function PortalReading() {
       title: form.title,
       author: form.author || 'King of Kings Digital Library',
       category: form.category,
-      division: form.division,
+      division: activeDivision,
       format: form.format,
       summary: form.summary,
       content: form.content,
@@ -155,7 +159,7 @@ export default function PortalReading() {
       questions: questions.filter((question) => question.prompt.trim()),
     });
     setShowAdd(false);
-    setForm(emptyForm);
+    setForm({ ...emptyForm, division: activeDivision });
     setQuestions([blankQuestion('Multiple choice')]);
   };
 
@@ -171,7 +175,7 @@ export default function PortalReading() {
           </p>
         </div>
         {canManage && (
-          <button type="button" onClick={() => setShowAdd(true)} className="btn-primary !py-2.5 text-[13px]">
+          <button type="button" onClick={() => { setForm({ ...emptyForm, division: activeDivision }); setShowAdd(true); }} className="btn-primary !py-2.5 text-[13px]">
             <Plus className="h-4 w-4" /> Publish reading
           </button>
         )}
@@ -391,10 +395,7 @@ export default function PortalReading() {
               </select>
             </Field>
             <Field label="Division" required>
-              <select value={form.division} onChange={(e) => setForm({ ...form, division: e.target.value as DivisionKey })} className={fieldClass}>
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={activeDivision === 'NURSERY_PRIMARY' ? 'Nursery & Primary' : 'International High School'} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Format" required>
               <select value={form.format} onChange={(e) => setForm({ ...form, format: e.target.value as ReadingResource['format'] })} className={fieldClass}>

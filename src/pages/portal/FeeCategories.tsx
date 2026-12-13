@@ -13,6 +13,7 @@ import {
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { canAccessFeature, canManage } from '@/lib/access';
+import { useActiveDivision } from '@/lib/division';
 
 const TYPE_LABELS: Record<FeeCategoryType, string> = {
   tuition: 'Tuition',
@@ -60,27 +61,26 @@ const blankDraft = (division: 'ALL' | DivisionKey = 'ALL'): Draft => ({
 
 export default function PortalFeeCategories() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision } = useActiveDivision();
   const { feeCategories, addFeeCategory, updateFeeCategory, removeFeeCategory } = useDataStore();
   const [search, setSearch] = useState('');
-  const [divisionFilter, setDivisionFilter] = useState<'ALL' | DivisionKey>('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | FeeCategoryType>('ALL');
   const [editing, setEditing] = useState<Draft | null>(null);
   const [deleting, setDeleting] = useState<FeeCategory | null>(null);
   const [notice, setNotice] = useState('');
 
   const canEdit = canManage(user?.role, 'fee-categories');
-  const seesBothDivisions = user?.division === 'ALL';
 
   const scoped = useMemo(() => {
     if (!user) return [];
-    if (seesBothDivisions) return feeCategories;
-    return feeCategories.filter((category) => category.division === user.division);
-  }, [feeCategories, user, seesBothDivisions]);
+    // Shared levies (no division) apply to both schools; everything else is
+    // limited to the school currently in view.
+    return feeCategories.filter((category) => !category.division || category.division === activeDivision);
+  }, [feeCategories, user, activeDivision]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scoped
-      .filter((category) => (divisionFilter === 'ALL' ? true : (category.division ?? 'ALL') === divisionFilter))
       .filter((category) => (typeFilter === 'ALL' ? true : category.type === typeFilter))
       .filter((category) => {
         if (!q) return true;
@@ -96,9 +96,9 @@ export default function PortalFeeCategories() {
         if (byType !== 0) return byType;
         return a.name.localeCompare(b.name);
       });
-  }, [scoped, divisionFilter, typeFilter, search]);
+  }, [scoped, typeFilter, search]);
 
-  const openNew = () => setEditing(blankDraft(seesBothDivisions ? 'ALL' : (user?.division ?? 'ALL')));
+  const openNew = () => setEditing(blankDraft(activeDivision));
 
   const openEdit = (category: FeeCategory) =>
     setEditing({
@@ -160,7 +160,7 @@ export default function PortalFeeCategories() {
   const restoreDefaults = () => {
     const exists = new Set(scoped.map((category) => `${category.name}|${category.division ?? 'ALL'}`));
     const missing = seedFeeCategories.filter((seed) => {
-      if (!seesBothDivisions && seed.division !== user?.division) return false;
+      if (seed.division && seed.division !== activeDivision) return false;
       return !exists.has(`${seed.name}|${seed.division ?? 'ALL'}`);
     });
     if (!missing.length) {
@@ -241,18 +241,6 @@ export default function PortalFeeCategories() {
               />
             </div>
             <div className="grid grid-cols-2 gap-2 lg:flex">
-              {seesBothDivisions && (
-                <select
-                  value={divisionFilter}
-                  onChange={(e) => setDivisionFilter(e.target.value as typeof divisionFilter)}
-                  className={`${fieldClass} lg:w-48`}
-                  aria-label="Filter by division"
-                >
-                  <option value="ALL">Both divisions</option>
-                  <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                  <option value="HIGH_SCHOOL">High School</option>
-                </select>
-              )}
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
@@ -408,20 +396,12 @@ export default function PortalFeeCategories() {
                   ))}
                 </select>
               </Field>
-              <Field label="Division" required hint={seesBothDivisions ? 'Choose “Both divisions” for a shared levy.' : undefined}>
-                <select
-                  className={fieldClass}
-                  value={editing.division}
-                  onChange={(e) => setEditing({ ...editing, division: e.target.value as Draft['division'] })}
-                >
-                  {seesBothDivisions && <option value="ALL">Both divisions</option>}
-                  {(seesBothDivisions || user?.division === 'NURSERY_PRIMARY') && (
-                    <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                  )}
-                  {(seesBothDivisions || user?.division === 'HIGH_SCHOOL') && (
-                    <option value="HIGH_SCHOOL">High School</option>
-                  )}
-                </select>
+              <Field label="Division" required>
+                <input
+                  value={editing.division === 'ALL' ? 'Both schools (shared)' : divisionName(editing.division)}
+                  readOnly
+                  className={`${fieldClass} bg-slate-50 text-slate-500`}
+                />
               </Field>
               <Field label="Amount (NGN)" required>
                 <input

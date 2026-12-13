@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Check, Clock, Search, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   divisionName,
   fullName,
   getTeacherAssignment,
@@ -12,10 +11,12 @@ import {
 } from '@/store/useDataStore';
 import { Badge, Panel, fieldClass } from '@/components/portal/ui';
 import { canManage as canManageFeature } from '@/lib/access';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 export default function PortalAttendance() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const { students, attendance, recordAttendance, teacherAssignments } = useDataStore();
   const [search, setSearch] = useState('');
   const [className, setClassName] = useState('ALL');
@@ -28,13 +29,16 @@ export default function PortalAttendance() {
   const myClasses = teacherClassNames(myAssignment);
   const scoped = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
     return students.filter((s) => {
-      if (!canAccessDivision(user.division, s.division)) return false;
+      if (s.division !== activeDivision) return false;
       if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
       return true;
     });
-  }, [students, user, isFamily, myClasses]);
+  }, [students, user, isFamily, myClasses, activeDivision, canSwitch]);
 
   const classes = [...new Set(scoped.map((s) => s.className))].sort();
 

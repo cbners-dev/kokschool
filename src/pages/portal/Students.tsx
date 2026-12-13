@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Search, UserPlus, Users } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   divisionName,
   feeBalance,
   feeStatus,
@@ -16,6 +15,7 @@ import {
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
 import { canAccessFeature, canManage } from '@/lib/access';
+import { useActiveDivision } from '@/lib/division';
 
 const classesByDivision: Record<DivisionKey, string[]> = {
   NURSERY_PRIMARY: ['Nursery 1', 'Nursery 2', 'Kindergarten', 'Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'],
@@ -44,11 +44,9 @@ const emptyStudent = {
 
 export default function PortalStudents() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const { students, addStudent, attendance, results, teacherAssignments } = useDataStore();
   const [search, setSearch] = useState('');
-  const [division, setDivision] = useState<'ALL' | DivisionKey>(
-    user?.division === 'ALL' ? 'ALL' : (user?.division ?? 'ALL'),
-  );
   const [classFilter, setClassFilter] = useState('ALL');
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState<Student | null>(null);
@@ -57,16 +55,14 @@ export default function PortalStudents() {
   const myTeacherAssignment = getTeacherAssignment(teacherAssignments, user?.id);
   const myTeacherClasses = teacherClassNames(myTeacherAssignment);
   const classOptions = useMemo(() => {
-    const pool = students.filter((st) => (user ? canAccessDivision(user.division, st.division) : false))
-      .filter((st) => (division === 'ALL' ? true : st.division === division))
+    const pool = students.filter((st) => st.division === activeDivision)
       .filter((st) => (user?.role === 'TEACHER' && myTeacherClasses.length > 0 ? myTeacherClasses.includes(st.className) : true));
     return [...new Set(pool.map((st) => st.className))].sort();
-  }, [students, user, division, myTeacherClasses]);
+  }, [students, activeDivision, myTeacherClasses, user?.role]);
 
   const visible = useMemo(() => {
     return students
-      .filter((s) => (user ? canAccessDivision(user.division, s.division) : false))
-      .filter((s) => (division === 'ALL' ? true : s.division === division))
+      .filter((s) => s.division === activeDivision)
       .filter((s) => (classFilter === 'ALL' ? true : s.className === classFilter))
       .filter((s) => {
         if (user?.role === 'TEACHER' && myTeacherClasses.length > 0) {
@@ -80,7 +76,7 @@ export default function PortalStudents() {
         return `${s.firstName} ${s.surname} ${s.admissionNo} ${s.className} ${s.guardianName}`.toLowerCase().includes(q);
       })
       .sort((a, b) => a.surname.localeCompare(b.surname));
-  }, [students, user, division, classFilter, search, myTeacherClasses]);
+  }, [students, activeDivision, classFilter, search, myTeacherClasses, user?.role]);
 
   const canAdd = canManage(user?.role, 'students');
   const showFees = canAccessFeature(user?.role, 'fees');
@@ -109,11 +105,19 @@ export default function PortalStudents() {
         <div>
           <h1 className="font-display text-2xl font-bold text-brand-ink">Student directory</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {visible.length} students in view · {division === 'ALL' ? 'both divisions' : divisionName(division)}
+            {visible.length} students in view — {divisionName(activeDivision)}
+            {canSwitch ? '. Switch school above to view the other directory.' : ''}
           </p>
         </div>
         {canAdd && (
-          <button type="button" className="btn-primary !py-2.5 text-[13px]" onClick={() => setShowAdd(true)}>
+          <button
+            type="button"
+            className="btn-primary !py-2.5 text-[13px]"
+            onClick={() => {
+              setForm({ ...emptyStudent, division: activeDivision, className: classesByDivision[activeDivision][0] });
+              setShowAdd(true);
+            }}
+          >
             <UserPlus className="h-4 w-4" /> Add student
           </button>
         )}
@@ -131,13 +135,6 @@ export default function PortalStudents() {
             />
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex">
-            {user?.division === 'ALL' && (
-              <select value={division} onChange={(e) => { setDivision(e.target.value as typeof division); setClassFilter('ALL'); }} className={`${fieldClass} sm:w-56`}>
-                <option value="ALL">Both divisions</option>
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">High School</option>
-              </select>
-            )}
             <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className={`${fieldClass} sm:w-52`}>
               <option value="ALL">All classes</option>
               {classOptions.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -334,17 +331,7 @@ export default function PortalStudents() {
               </select>
             </Field>
             <Field label="Division" required>
-              <select
-                value={form.division}
-                onChange={(e) => {
-                  const d = e.target.value as DivisionKey;
-                  setForm({ ...form, division: d, className: classesByDivision[d][0] });
-                }}
-                className={fieldClass}
-              >
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={divisionName(form.division)} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Class" required>
               <select value={form.className} onChange={(e) => setForm({ ...form, className: e.target.value })} className={fieldClass}>

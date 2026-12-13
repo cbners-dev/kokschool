@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { FileText, Plus, Search, Printer, Filter } from 'lucide-react';
-import { useAuthStore } from '@/store/useAuthStore';
 import {
   divisionName,
   useDataStore,
@@ -8,6 +7,7 @@ import {
   type ApplicationStatus,
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
+import { useActiveDivision } from '@/lib/division';
 
 const STATUSES: ApplicationStatus[] = ['Pending', 'Under Review', 'Assessment', 'Offered', 'Accepted', 'Declined'];
 
@@ -30,13 +30,10 @@ const emptyNew = {
 };
 
 export default function PortalAdmissions() {
-  const user = useAuthStore((s) => s.user);
+  const { division: activeDivision } = useActiveDivision();
   const { applications, setApplicationStatus, submitApplication } = useDataStore();
 
   const [search, setSearch] = useState('');
-  const [division, setDivision] = useState<'ALL' | 'NURSERY_PRIMARY' | 'HIGH_SCHOOL'>(
-    user?.division === 'ALL' ? 'ALL' : (user?.division ?? 'ALL'),
-  );
   const [status, setStatus] = useState<'ALL' | ApplicationStatus>('ALL');
   const [selected, setSelected] = useState<AdmissionApplication | null>(null);
   const [draftStatus, setDraftStatus] = useState<ApplicationStatus>('Pending');
@@ -45,7 +42,7 @@ export default function PortalAdmissions() {
 
   const visible = useMemo(() => {
     return applications
-      .filter((a) => (division === 'ALL' ? true : a.division === division))
+      .filter((a) => a.division === activeDivision)
       .filter((a) => (status === 'ALL' ? true : a.status === status))
       .filter((a) => {
         const q = search.trim().toLowerCase();
@@ -53,7 +50,7 @@ export default function PortalAdmissions() {
         return `${a.firstName} ${a.surname} ${a.reference} ${a.parentName} ${a.email}`.toLowerCase().includes(q);
       })
       .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1));
-  }, [applications, division, status, search]);
+  }, [applications, activeDivision, status, search]);
 
 
   const openManage = (application: AdmissionApplication) => {
@@ -72,9 +69,9 @@ export default function PortalAdmissions() {
     if (!newForm.surname.trim() || !newForm.firstName.trim() || !newForm.parentName.trim() || !newForm.email.trim()) {
       return;
     }
-    submitApplication(newForm);
+    submitApplication({ ...newForm, division: activeDivision });
     setShowNew(false);
-    setNewForm(emptyNew);
+    setNewForm({ ...emptyNew, division: activeDivision, classApplyingFor: classesByDivision[activeDivision][0] });
   };
 
   const printLetter = (application: AdmissionApplication) => {
@@ -134,10 +131,17 @@ export default function PortalAdmissions() {
         <div>
           <h1 className="font-display text-2xl font-bold text-brand-ink">Admissions pipeline</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Track applications from enquiry to acceptance across both divisions.
+            Track applications from enquiry to acceptance for {divisionName(activeDivision)}.
           </p>
         </div>
-        <button type="button" className="btn-primary !py-2.5 text-[13px]" onClick={() => setShowNew(true)}>
+        <button
+          type="button"
+          className="btn-primary !py-2.5 text-[13px]"
+          onClick={() => {
+            setNewForm({ ...emptyNew, division: activeDivision, classApplyingFor: classesByDivision[activeDivision][0] });
+            setShowNew(true);
+          }}
+        >
           <Plus className="h-4 w-4" /> New application
         </button>
       </div>
@@ -164,13 +168,9 @@ export default function PortalAdmissions() {
                 ))}
               </select>
             </label>
-            {user?.division === 'ALL' && (
-              <select value={division} onChange={(e) => setDivision(e.target.value as typeof division)} className={`${fieldClass} sm:w-52`}>
-                <option value="ALL">Both divisions</option>
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">High School</option>
-              </select>
-            )}
+            <span className="inline-flex items-center rounded-xl border border-black/10 bg-white px-3 py-2 text-[11px] font-bold text-brand-ink sm:w-52">
+              {divisionName(activeDivision)}
+            </span>
           </div>
         </div>
 
@@ -315,20 +315,7 @@ export default function PortalAdmissions() {
               <input value={newForm.firstName} onChange={(e) => setNewForm({ ...newForm, firstName: e.target.value })} className={fieldClass} />
             </Field>
             <Field label="Division" required>
-              <select
-                value={newForm.division}
-                onChange={(e) =>
-                  setNewForm({
-                    ...newForm,
-                    division: e.target.value as 'NURSERY_PRIMARY' | 'HIGH_SCHOOL',
-                    classApplyingFor: classesByDivision[e.target.value as 'NURSERY_PRIMARY' | 'HIGH_SCHOOL'][0],
-                  })
-                }
-                className={fieldClass}
-              >
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={divisionName(activeDivision)} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Class applying for" required>
               <select value={newForm.classApplyingFor} onChange={(e) => setNewForm({ ...newForm, classApplyingFor: e.target.value })} className={fieldClass}>

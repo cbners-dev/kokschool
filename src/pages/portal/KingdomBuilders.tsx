@@ -8,13 +8,13 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   fullName,
   useDataStore,
   type DivisionKey,
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { formatDate, levelForClass } from '@/lib/engagement';
+import { divisionMatches, useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 const characterStories = [
@@ -71,6 +71,7 @@ const emptyChallenge = {
 
 export default function PortalKingdomBuilders() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const {
     students,
     devotionals,
@@ -108,9 +109,12 @@ export default function PortalKingdomBuilders() {
 
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
+    return students.filter((s) => s.division === activeDivision);
+  }, [students, user, isFamily, activeDivision, canSwitch]);
 
   const activeStudent = isFamily
     ? scopedStudents.find((s) => s.id === familyStudentId) ?? scopedStudents[0] ?? null
@@ -119,21 +123,15 @@ export default function PortalKingdomBuilders() {
   const visibleDevotionals = useMemo(
     () =>
       devotionals
-        .filter((devotional) => {
-          if (!user) return false;
-          if (devotional.division !== 'ALL' && user.division !== 'ALL' && devotional.division !== user.division) return false;
-          return true;
-        })
+        .filter((devotional) => (user ? divisionMatches(activeDivision, devotional.division) : false))
         .sort((a, b) => (a.date < b.date ? 1 : -1)),
-    [devotionals, user],
+    [devotionals, user, activeDivision],
   );
   const todayDevotional = visibleDevotionals[0];
 
-  const visibleChallenges = characterChallenges.filter((challenge) => {
-    if (!user) return false;
-    if (challenge.division !== 'ALL' && user.division !== 'ALL' && challenge.division !== user.division) return false;
-    return true;
-  });
+  const visibleChallenges = characterChallenges.filter((challenge) =>
+    user ? divisionMatches(activeDivision, challenge.division) : false,
+  );
 
   const myEntries = activeStudent
     ? characterEntries.filter((entry) => entry.studentId === activeStudent.id)
@@ -185,7 +183,7 @@ export default function PortalKingdomBuilders() {
   const createDevotional = (e: React.FormEvent) => {
     e.preventDefault();
     if (!devotionalForm.title.trim() || !devotionalForm.body.trim()) return;
-    addDevotional({ ...devotionalForm, verseRef: devotionalForm.verseRef || 'Bible' });
+    addDevotional({ ...devotionalForm, division: activeDivision, verseRef: devotionalForm.verseRef || 'Bible' });
     setShowDevotional(false);
     setDevotionalForm(emptyDevotional);
     setMessage('Devotional published.');
@@ -194,7 +192,7 @@ export default function PortalKingdomBuilders() {
   const createChallenge = (e: React.FormEvent) => {
     e.preventDefault();
     if (!challengeForm.title.trim() || !challengeForm.description.trim()) return;
-    addCharacterChallenge(challengeForm);
+    addCharacterChallenge({ ...challengeForm, division: activeDivision });
     setShowChallenge(false);
     setChallengeForm(emptyChallenge);
     setMessage('Character challenge published.');
@@ -226,10 +224,10 @@ export default function PortalKingdomBuilders() {
         </div>
         {isAdmin && (
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setShowDevotional(true)} className="btn-outline !py-2.5 text-[13px]">
+            <button type="button" onClick={() => { setDevotionalForm({ ...emptyDevotional, division: activeDivision }); setShowDevotional(true); }} className="btn-outline !py-2.5 text-[13px]">
               <Plus className="h-4 w-4" /> Devotional
             </button>
-            <button type="button" onClick={() => setShowChallenge(true)} className="btn-primary !py-2.5 text-[13px]">
+            <button type="button" onClick={() => { setChallengeForm({ ...emptyChallenge, division: activeDivision }); setShowChallenge(true); }} className="btn-primary !py-2.5 text-[13px]">
               <Plus className="h-4 w-4" /> Challenge
             </button>
           </div>
@@ -495,11 +493,7 @@ export default function PortalKingdomBuilders() {
               <input type="date" value={devotionalForm.date} onChange={(e) => setDevotionalForm({ ...devotionalForm, date: e.target.value })} className={fieldClass} />
             </Field>
             <Field label="Division">
-              <select value={devotionalForm.division} onChange={(e) => setDevotionalForm({ ...devotionalForm, division: e.target.value as DivisionKey | 'ALL' })} className={fieldClass}>
-                <option value="ALL">All divisions</option>
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={activeDivision === 'NURSERY_PRIMARY' ? 'Nursery & Primary' : 'International High School'} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Title" required className="sm:col-span-2">
               <input value={devotionalForm.title} onChange={(e) => setDevotionalForm({ ...devotionalForm, title: e.target.value })} className={fieldClass} />
@@ -543,11 +537,7 @@ export default function PortalKingdomBuilders() {
               <input type="number" min={1} value={challengeForm.points} onChange={(e) => setChallengeForm({ ...challengeForm, points: Math.max(1, Number(e.target.value)) })} className={fieldClass} />
             </Field>
             <Field label="Division">
-              <select value={challengeForm.division} onChange={(e) => setChallengeForm({ ...challengeForm, division: e.target.value as DivisionKey | 'ALL' })} className={fieldClass}>
-                <option value="ALL">All divisions</option>
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={activeDivision === 'NURSERY_PRIMARY' ? 'Nursery & Primary' : 'International High School'} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Description" required className="sm:col-span-2">
               <textarea rows={4} value={challengeForm.description} onChange={(e) => setChallengeForm({ ...challengeForm, description: e.target.value })} className={fieldClass} />

@@ -12,9 +12,10 @@ import {
   User,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
-import { canAccessDivision, fullName, useDataStore } from '@/store/useDataStore';
+import { fullName, useDataStore } from '@/store/useDataStore';
 import { Badge, Panel } from '@/components/portal/ui';
 import { levelForClass } from '@/lib/engagement';
+import { useActiveDivision } from '@/lib/division';
 import { askTutor } from '@/lib/tutorApi';
 import { cn } from '@/lib/cn';
 
@@ -307,11 +308,15 @@ export default function PortalTutor() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const scopedStudents = useMemo(() => {
     if (!user) return [];
-    if (isFamily) return students.filter((s) => (user.linkedStudentIds ?? []).includes(s.id));
-    return students.filter((s) => canAccessDivision(user.division, s.division));
-  }, [students, user, isFamily]);
+    if (isFamily)
+      return students.filter(
+        (s) => (user.linkedStudentIds ?? []).includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
+    return students.filter((s) => s.division === activeDivision);
+  }, [students, user, isFamily, activeDivision, canSwitch]);
 
   const activeStudent = isFamily
     ? scopedStudents.find((s) => s.id === familyStudentId) ?? scopedStudents[0] ?? null

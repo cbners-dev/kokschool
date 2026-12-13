@@ -28,7 +28,6 @@ import {
 } from 'recharts';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
-  canAccessDivision,
   divisionName,
   feeBalance,
   feeStatus,
@@ -42,6 +41,7 @@ import { daysUntil, formatDateTime, ordinal, pointsBalance, quizStatus } from '@
 import { canAccessFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
 import { firstNameOf, honorificOf } from '@/lib/names';
+import { useActiveDivision, divisionMatches } from '@/lib/division';
 
 export default function PortalDashboard() {
   const user = useAuthStore((s) => s.user);
@@ -67,6 +67,7 @@ export default function PortalDashboard() {
   } = useDataStore();
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
+  const { division: activeDivision, canSwitch } = useActiveDivision();
 
   const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
   const myClasses = teacherClassNames(myAssignment);
@@ -74,14 +75,16 @@ export default function PortalDashboard() {
     if (!user) return [];
     if (isFamily) {
       const linked = user.linkedStudentIds ?? [];
-      return students.filter((s) => linked.includes(s.id));
+      return students.filter(
+        (s) => linked.includes(s.id) && (!canSwitch || s.division === activeDivision),
+      );
     }
     return students.filter((s) => {
-      if (!canAccessDivision(user.division, s.division)) return false;
+      if (s.division !== activeDivision) return false;
       if (user.role === 'TEACHER' && myClasses.length > 0) return myClasses.includes(s.className);
       return true;
     });
-  }, [students, user, isFamily, myClasses]);
+  }, [students, user, isFamily, myClasses, activeDivision, canSwitch]);
 
   const scopedIds = useMemo(() => new Set(scopedStudents.map((s) => s.id)), [scopedStudents]);
 
@@ -93,8 +96,8 @@ export default function PortalDashboard() {
   const scopedApplications = useMemo(() => {
     if (!user) return [];
     if (isFamily) return [];
-    return applications.filter((a) => canAccessDivision(user.division, a.division));
-  }, [applications, user, isFamily]);
+    return applications.filter((a) => a.division === activeDivision);
+  }, [applications, user, isFamily, activeDivision]);
 
   const totalBilled = scopedStudents.reduce((sum, s) => sum + s.feesTotal, 0);
   const totalPaid = scopedStudents.reduce((sum, s) => sum + s.feesPaid, 0);
@@ -238,20 +241,20 @@ export default function PortalDashboard() {
         if (a.audience !== 'Everyone' && a.audience !== audience) return false;
         if (a.className && !familyClassSet.has(a.className)) return false;
       }
-      if (user.division !== 'ALL') {
-        return a.division === 'ALL' || a.division === user.division;
-      }
-      return true;
+      return divisionMatches(activeDivision, a.division);
     })
     .slice(0, 4);
 
   const enrollmentData = useMemo(() => {
-    const nursery = scopedStudents.filter((s) => s.division === 'NURSERY_PRIMARY').length;
-    const high = scopedStudents.filter((s) => s.division === 'HIGH_SCHOOL').length;
-    return [
-      { name: 'Nursery & Primary', value: nursery, color: '#FED104' },
-      { name: 'High School', value: high, color: '#EE0101' },
-    ];
+    const byClass = new Map<string, number>();
+    for (const s of scopedStudents) {
+      byClass.set(s.className, (byClass.get(s.className) ?? 0) + 1);
+    }
+    const palette = ['#FED104', '#EE0101', '#0F172A', '#10B981', '#6366F1', '#F59E0B', '#EC4899', '#14B8A6'];
+    return [...byClass.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name, value], index) => ({ name, value, color: palette[index % palette.length] }));
   }, [scopedStudents]);
 
   const collectionData = useMemo(() => {
@@ -278,15 +281,16 @@ export default function PortalDashboard() {
     tone: 'gold' | 'red' | 'ink' | 'emerald';
   }> = [];
   if (user.role === 'LIBRARIAN') {
+    const libraryTitles = resources.filter((r) => r.division === activeDivision);
     staffKpis.push(
-      { label: 'Library titles', value: resources.length, hint: `${resources.reduce((n, r) => n + r.available, 0)} copies available`, icon: <LibraryBig className="h-5 w-5" />, tone: 'gold' },
-      { label: 'Digital resources', value: resources.filter((r) => r.type === 'E-book' || r.type === 'Video').length, hint: 'E-books and videos', icon: <BookOpen className="h-5 w-5" />, tone: 'ink' },
-      { label: 'Reading completions', value: readingCompletions, hint: 'Across the school', icon: <Award className="h-5 w-5" />, tone: 'emerald' },
-      { label: 'Announcements', value: announcements.length, hint: 'Library notices and updates', icon: <Megaphone className="h-5 w-5" />, tone: 'red' },
+      { label: 'Library titles', value: libraryTitles.length, hint: `${libraryTitles.reduce((n, r) => n + r.available, 0)} copies available`, icon: <LibraryBig className="h-5 w-5" />, tone: 'gold' },
+      { label: 'Digital resources', value: libraryTitles.filter((r) => r.type === 'E-book' || r.type === 'Video').length, hint: 'E-books and videos', icon: <BookOpen className="h-5 w-5" />, tone: 'ink' },
+      { label: 'Reading completions', value: readingCompletions, hint: divisionName(activeDivision), icon: <Award className="h-5 w-5" />, tone: 'emerald' },
+      { label: 'Announcements', value: announcements.filter((a) => divisionMatches(activeDivision, a.division)).length, hint: 'Library notices and updates', icon: <Megaphone className="h-5 w-5" />, tone: 'red' },
     );
   } else {
     if (canSee('students')) {
-      staffKpis.push({ label: 'Students', value: scopedStudents.length, hint: `${enrollmentData[0].value} nursery & primary · ${enrollmentData[1].value} high school`, icon: <Users className="h-5 w-5" />, tone: 'gold' });
+      staffKpis.push({ label: 'Students', value: scopedStudents.length, hint: `Active in ${divisionName(activeDivision)}`, icon: <Users className="h-5 w-5" />, tone: 'gold' });
     }
     if (canSee('fees')) {
       staffKpis.push(
@@ -304,7 +308,7 @@ export default function PortalDashboard() {
       staffKpis.push({ label: 'Awaiting marking', value: pendingGrading, hint: 'Submitted work to grade', icon: <ListChecks className="h-5 w-5" />, tone: 'red' });
     }
     if (canSee('announcements') && staffKpis.length < 4) {
-      staffKpis.push({ label: 'Announcements', value: announcements.length, hint: 'Published school notices', icon: <Megaphone className="h-5 w-5" />, tone: 'gold' });
+      staffKpis.push({ label: 'Announcements', value: announcements.filter((a) => divisionMatches(activeDivision, a.division)).length, hint: 'Published school notices', icon: <Megaphone className="h-5 w-5" />, tone: 'gold' });
     }
   }
 
@@ -332,9 +336,8 @@ export default function PortalDashboard() {
               {isFamily ? `Welcome, ${salutation}` : `${salutation}, here's your school today`}
             </h1>
             <p className="mt-1.5 max-w-xl text-[13px] leading-6 text-white/60">
-              {user.division === 'ALL'
-                ? 'You have access to both the Nursery & Primary School and the International High School.'
-                : `You are viewing ${divisionName(user.division)}.`}
+              You are viewing {divisionName(activeDivision)}.
+              {canSwitch ? ' Use the school switch in the top bar to change school.' : ''}
             </p>
           </div>
         </div>
@@ -497,8 +500,8 @@ export default function PortalDashboard() {
                 !canSee('fees') && 'xl:col-span-3',
               )}
             >
-              <h2 className="text-sm font-bold text-brand-ink">Enrollment by division</h2>
-              <p className="mt-0.5 text-xs text-slate-400">Active students in your scope</p>
+              <h2 className="text-sm font-bold text-brand-ink">Enrollment by class</h2>
+              <p className="mt-0.5 text-xs text-slate-400">Active students in {divisionName(activeDivision)}</p>
               <div className="mt-2 h-[190px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>

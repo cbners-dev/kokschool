@@ -3,6 +3,7 @@ import { BookMarked, LibraryBig, Plus, Search, Trash2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { divisionName, useDataStore, type DivisionKey, type LibraryResource } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
+import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
 
 const TYPES: Array<'All' | LibraryResource['type']> = ['All', 'Book', 'E-book', 'Journal', 'Past Questions', 'Video'];
@@ -19,12 +20,10 @@ const emptyResource = {
 
 export default function PortalLibrary() {
   const user = useAuthStore((s) => s.user);
+  const { division: activeDivision, canSwitch } = useActiveDivision();
   const { resources, addResource, removeResource, borrowResource } = useDataStore();
   const [search, setSearch] = useState('');
   const [type, setType] = useState<(typeof TYPES)[number]>('All');
-  const [division, setDivision] = useState<'ALL' | DivisionKey>(
-    user?.division === 'ALL' ? 'ALL' : (user?.division ?? 'ALL'),
-  );
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(emptyResource);
   const [notice, setNotice] = useState('');
@@ -34,15 +33,14 @@ export default function PortalLibrary() {
   const visible = useMemo(
     () =>
       resources
-        .filter((r) => (user && user.division !== 'ALL' ? r.division === user.division : true))
-        .filter((r) => (division === 'ALL' ? true : r.division === division))
+        .filter((r) => r.division === activeDivision)
         .filter((r) => (type === 'All' ? true : r.type === type))
         .filter((r) => {
           const q = search.trim().toLowerCase();
           if (!q) return true;
           return `${r.title} ${r.author} ${r.subject}`.toLowerCase().includes(q);
         }),
-    [resources, user, division, type, search],
+    [resources, activeDivision, type, search],
   );
 
   const borrow = (r: LibraryResource) => {
@@ -54,7 +52,7 @@ export default function PortalLibrary() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim() || !form.author.trim() || !form.subject.trim()) return;
-    addResource(form);
+    addResource({ ...form, division: activeDivision });
     setShowAdd(false);
     setForm(emptyResource);
   };
@@ -64,10 +62,13 @@ export default function PortalLibrary() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-brand-ink">Digital library</h1>
-          <p className="mt-1 text-sm text-slate-500">Books, e-resources, journals and past questions across both divisions.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Books, e-resources, journals and past questions for {divisionName(activeDivision)}.
+            {canSwitch ? ' Switch school above to view the other catalogue.' : ''}
+          </p>
         </div>
         {canManage && (
-          <button type="button" className="btn-primary !py-2.5 text-[13px]" onClick={() => setShowAdd(true)}>
+          <button type="button" className="btn-primary !py-2.5 text-[13px]" onClick={() => { setForm({ ...emptyResource, division: activeDivision }); setShowAdd(true); }}>
             <Plus className="h-4 w-4" /> Add resource
           </button>
         )}
@@ -87,11 +88,9 @@ export default function PortalLibrary() {
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title, author or subject" className={`${fieldClass} pl-10`} />
             </div>
             {user?.division === 'ALL' && (
-              <select value={division} onChange={(e) => setDivision(e.target.value as typeof division)} className={`${fieldClass} sm:w-56`}>
-                <option value="ALL">Both divisions</option>
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">High School</option>
-              </select>
+              <span className="inline-flex items-center rounded-xl border border-black/10 bg-white px-3 text-[11px] font-bold text-brand-ink sm:w-56">
+                {divisionName(activeDivision)}
+              </span>
             )}
           </div>
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
@@ -178,10 +177,7 @@ export default function PortalLibrary() {
               </select>
             </Field>
             <Field label="Division" required>
-              <select value={form.division} onChange={(e) => setForm({ ...form, division: e.target.value as DivisionKey })} className={fieldClass}>
-                <option value="NURSERY_PRIMARY">Nursery &amp; Primary</option>
-                <option value="HIGH_SCHOOL">International High School</option>
-              </select>
+              <input value={divisionName(activeDivision)} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Total copies">
               <input type="number" min={1} value={form.copies} onChange={(e) => {
