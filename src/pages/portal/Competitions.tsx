@@ -1,13 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
   Crown,
-  Flag,
   Medal,
   Plus,
   ShieldCheck,
   Swords,
   Trophy,
-  Users,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
@@ -113,10 +111,6 @@ export default function PortalCompetitions() {
     return [...grouped.values()].sort((a, b) => b.score - a.score);
   }, [competitionScores, competitions]);
 
-  const myClassPosition = isFamily && scopedStudents[0]
-    ? termLeaderboard.findIndex((row) => row.className === scopedStudents[0].className) + 1
-    : 0;
-
   const createCompetition = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim() || !form.description.trim() || form.classes.length === 0) return;
@@ -185,13 +179,6 @@ export default function PortalCompetitions() {
           <ShieldCheck className="h-4 w-4" /> {message}
         </button>
       )}
-
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Summary icon={<Swords className="h-5 w-5" />} label="Competitions" value={scopedCompetitions.length} hint="This academic term" tone="gold" />
-        <Summary icon={<Flag className="h-5 w-5" />} label="In progress" value={scopedCompetitions.filter((competition) => competition.status === 'In progress').length} hint="Scores being recorded" tone="sky" />
-        <Summary icon={<Users className="h-5 w-5" />} label="Classes taking part" value={new Set(scopedCompetitions.flatMap((competition) => competition.classes)).size} hint="Across all challenges" tone="emerald" />
-        <Summary icon={<Crown className="h-5 w-5" />} label={isFamily ? 'My class position' : 'Term leader'} value={isFamily ? (myClassPosition ? ordinal(myClassPosition) : '—') : (termLeaderboard[0]?.className ?? '—')} hint={isFamily ? scopedStudents[0]?.className ?? '' : `${termLeaderboard[0]?.score ?? 0} points`} tone="red" />
-      </section>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.15fr_0.85fr]">
         <Panel title="Competitions this term" description="Open a competition to read the rules, preparation materials and rankings." bodyClassName="p-0">
@@ -449,43 +436,6 @@ export default function PortalCompetitions() {
           </div>
         </form>
       </Modal>
-    </div>
-  );
-}
-
-function Summary({
-  icon,
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string | number;
-  hint: string;
-  tone: 'gold' | 'red' | 'ink' | 'emerald' | 'sky';
-}) {
-  const toneClass =
-    tone === 'red'
-      ? 'bg-brand-red/10 text-brand-red'
-      : tone === 'ink'
-        ? 'bg-brand-ink text-brand-gold'
-        : tone === 'emerald'
-          ? 'bg-emerald-50 text-emerald-600'
-          : tone === 'sky'
-            ? 'bg-sky-50 text-sky-600'
-            : 'bg-brand-gold/20 text-brand-gold-dark';
-  return (
-    <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-          <p className="mt-2 font-display text-2xl font-bold text-brand-ink">{value}</p>
-          <p className="mt-1 text-[11px] text-slate-400">{hint}</p>
-        </div>
-        <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', toneClass)}>{icon}</span>
-      </div>
     </div>
   );
 }

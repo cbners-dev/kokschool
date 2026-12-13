@@ -8,12 +8,9 @@ import {
   CalendarCheck2,
   CalendarDays,
   ClipboardList,
-  Globe2,
   LibraryBig,
   ListChecks,
   Megaphone,
-  Timer,
-  Trophy,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -42,7 +39,7 @@ import {
 } from '@/store/useDataStore';
 import { Badge, statusTone } from '@/components/portal/ui';
 import { daysUntil, formatDateTime, ordinal, pointsBalance, quizStatus } from '@/lib/engagement';
-import { canAccessFeature, canManage } from '@/lib/access';
+import { canAccessFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
 
 export default function PortalDashboard() {
@@ -226,12 +223,6 @@ export default function PortalDashboard() {
   const pendingGrading = scopedSubmissions.filter(
     (submission) => submission.score === undefined,
   ).length;
-  const totalPointsAwarded = pointEntries
-    .filter((entry) => scopedIds.has(entry.studentId))
-    .reduce((sum, entry) => sum + entry.points, 0);
-  const openQuizzes = quizzes.filter(
-    (quiz) => canAccessDivision(user?.division ?? 'ALL', quiz.division) && quizStatus(quiz) === 'open',
-  ).length;
   const readingCompletions = readingSubmissions.filter((submission) =>
     scopedIds.has(submission.studentId),
   ).length;
@@ -320,31 +311,6 @@ export default function PortalDashboard() {
     staffKpis.push({ label: 'Profile', value: 'Complete', hint: 'Keep your details up to date', icon: <Users className="h-5 w-5" />, tone: 'gold' });
   }
 
-  const engagementCards = [
-    { feature: 'assignments' as const, icon: <ListChecks className="h-5 w-5" />, label: 'Assignments', value: assignments.filter((assignment) => canAccessDivision(user.division, assignment.division)).length, hint: `${pendingGrading} awaiting marking`, to: '/portal/assignments', tone: 'bg-brand-red text-white' },
-    { feature: 'quizzes' as const, icon: <Timer className="h-5 w-5" />, label: 'Quizzes open', value: openQuizzes, hint: `${quizAttempts.length} attempts recorded`, to: '/portal/quiz', tone: 'bg-brand-ink text-white' },
-    { feature: 'achievements' as const, icon: <Award className="h-5 w-5" />, label: 'Points awarded', value: totalPointsAwarded, hint: `${readingCompletions} reading challenges`, to: '/portal/achievements', tone: 'bg-brand-gold text-brand-ink' },
-    { feature: 'competitions' as const, icon: <Trophy className="h-5 w-5" />, label: 'Competitions', value: scopedStudents.length, hint: 'Inter-class challenge', to: '/portal/competitions', tone: 'bg-white text-brand-ink border border-black/10' },
-    { feature: 'library' as const, icon: <LibraryBig className="h-5 w-5" />, label: 'Library titles', value: resources.length, hint: `${resources.reduce((n, r) => n + r.available, 0)} copies available`, to: '/portal/library', tone: 'bg-white text-brand-ink border border-black/10' },
-    { feature: 'reading' as const, icon: <BookOpen className="h-5 w-5" />, label: 'Reading club', value: readingCompletions, hint: 'Completed challenges', to: '/portal/reading', tone: 'bg-brand-gold text-brand-ink' },
-  ].filter((card) => canSee(card.feature));
-
-  const quickLinks: Array<{ label: string; to: string; icon: React.ReactNode; tone: string }> = [];
-  if (isFamily) {
-    quickLinks.push({ label: 'View results', to: '/portal/results', icon: <Award className="h-4 w-4" />, tone: 'bg-brand-gold text-brand-ink' });
-    if (familyCanSeeFees) quickLinks.push({ label: 'Pay fees', to: '/portal/fees', icon: <Wallet className="h-4 w-4" />, tone: 'bg-white text-brand-ink border border-black/10' });
-    quickLinks.push({ label: 'Assignments', to: '/portal/assignments', icon: <ListChecks className="h-4 w-4" />, tone: 'bg-white text-brand-ink border border-black/10' });
-  } else {
-    if (canSee('admissions')) quickLinks.push({ label: 'Review admissions', to: '/portal/admissions', icon: <ClipboardList className="h-4 w-4" />, tone: 'bg-brand-red text-white' });
-    if (canSee('fees') && canManage(user.role, 'fees')) quickLinks.push({ label: 'Record a payment', to: '/portal/fees', icon: <Wallet className="h-4 w-4" />, tone: 'bg-brand-gold text-brand-ink' });
-    if (canSee('students')) quickLinks.push({ label: 'Student directory', to: '/portal/students', icon: <Users className="h-4 w-4" />, tone: 'bg-brand-ink text-white' });
-    if (canSee('assignments') && canManage(user.role, 'assignments')) quickLinks.push({ label: 'Set assignments', to: '/portal/assignments', icon: <ListChecks className="h-4 w-4" />, tone: 'bg-white text-brand-ink border border-black/10' });
-    if (canSee('attendance') && canManage(user.role, 'attendance')) quickLinks.push({ label: 'Mark attendance', to: '/portal/attendance', icon: <CalendarCheck2 className="h-4 w-4" />, tone: 'bg-white text-brand-ink border border-black/10' });
-    if (canSee('library')) quickLinks.push({ label: 'Library resources', to: '/portal/library', icon: <LibraryBig className="h-4 w-4" />, tone: 'bg-white text-brand-ink border border-black/10' });
-    if (canSee('announcements') && canManage(user.role, 'announcements')) quickLinks.push({ label: 'Post announcement', to: '/portal/announcements', icon: <Megaphone className="h-4 w-4" />, tone: 'bg-brand-ink text-white' });
-    if (canSee('website')) quickLinks.push({ label: 'Website content', to: '/portal/website', icon: <Globe2 className="h-4 w-4" />, tone: 'bg-white text-brand-ink border border-black/10' });
-  }
-
   const admissionListVisible = canSee('admissions');
 
   const firstName = user.name.split(' ')[0];
@@ -368,22 +334,11 @@ export default function PortalDashboard() {
                 : `You are viewing ${divisionName(user.division)}.`}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {quickLinks.map((action) => (
-              <Link
-                key={action.to}
-                to={action.to}
-                className={cn('btn !px-4 !py-2.5 text-[13px]', action.tone)}
-              >
-                {action.icon} {action.label}
-              </Link>
-            ))}
-          </div>
         </div>
       </section>
 
       {/* Daily learning hub */}
-      {isFamily ? (
+      {isFamily && (
         <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -493,21 +448,7 @@ export default function PortalDashboard() {
             )}
           </div>
         </section>
-      ) : engagementCards.length > 0 ? (
-        <section className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-          {engagementCards.slice(0, 4).map((card) => (
-            <EngagementCard
-              key={card.to + card.label}
-              icon={card.icon}
-              label={card.label}
-              value={card.value}
-              hint={card.hint}
-              to={card.to}
-              tone={card.tone}
-            />
-          ))}
-        </section>
-      ) : null}
+      )}
 
       {(isFamily || canSee('fees') || canSee('students')) && (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
@@ -797,38 +738,6 @@ export default function PortalDashboard() {
 
 
     </div>
-  );
-}
-
-function EngagementCard({
-  icon,
-  label,
-  value,
-  hint,
-  to,
-  tone,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string | number;
-  hint: string;
-  to: string;
-  tone: string;
-}) {
-  return (
-    <Link
-      to={to}
-      className={cn('rounded-2xl p-5 shadow-sm transition-transform hover:-translate-y-0.5', tone)}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] opacity-60">{label}</p>
-          <p className="mt-2 font-display text-2xl font-bold">{value}</p>
-          <p className="mt-1 text-[11px] opacity-60">{hint}</p>
-        </div>
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20">{icon}</span>
-      </div>
-    </Link>
   );
 }
 

@@ -494,7 +494,7 @@ function SidebarBody({
 
   return (
     <>
-      <div className="flex h-[72px] shrink-0 items-center border-b border-white/5 px-5">
+      <div className="flex h-[72px] shrink-0 items-center overflow-hidden border-b border-white/5 px-5">
         <Logo showText inverse imgClassName="p-0.5" />
       </div>
 

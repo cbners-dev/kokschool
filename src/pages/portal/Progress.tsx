@@ -12,15 +12,12 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  Award,
   BookOpenCheck,
   CalendarCheck2,
   ClipboardList,
   Download,
   FileBarChart2,
   Printer,
-  TrendingUp,
-  Trophy,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
@@ -313,13 +310,6 @@ export default function PortalProgress() {
             </div>
           </div>
 
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Metric icon={<TrendingUp className="h-5 w-5" />} label="Term average" value={`${averageFor(currentResult)}%`} hint={`${currentResult.subjects.length} subjects`} tone="gold" />
-            <Metric icon={<Trophy className="h-5 w-5" />} label="Class position" value={classPosition ? ordinal(classPosition) : '—'} hint={`of ${classSize} students`} tone="red" />
-            <Metric icon={<CalendarCheck2 className="h-5 w-5" />} label="Attendance" value={`${attendanceRate}%`} hint={attendanceRecord ? `${attendanceRecord.present}/${attendanceRecord.total} days` : 'No record'} tone="emerald" />
-            <Metric icon={<Award className="h-5 w-5" />} label="Points & badges" value={`${myPoints.balance}`} hint={`${myBadges} badges earned`} tone="ink" />
-          </section>
-
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.15fr_0.85fr]">
             <Panel title="Subject performance" description={`${currentResult.term} — CA (30) + examination (70).`}>
               <div className="h-[300px]">
@@ -524,41 +514,6 @@ export default function PortalProgress() {
           )}
         </>
       )}
-    </div>
-  );
-}
-
-function Metric({
-  icon,
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string | number;
-  hint: string;
-  tone: 'gold' | 'red' | 'ink' | 'emerald';
-}) {
-  const toneClass =
-    tone === 'red'
-      ? 'bg-brand-red/10 text-brand-red'
-      : tone === 'ink'
-        ? 'bg-brand-ink text-brand-gold'
-        : tone === 'emerald'
-          ? 'bg-emerald-50 text-emerald-600'
-          : 'bg-brand-gold/20 text-brand-gold-dark';
-  return (
-    <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-          <p className="mt-2 font-display text-2xl font-bold text-brand-ink">{value}</p>
-          <p className="mt-1 text-[11px] text-slate-400">{hint}</p>
-        </div>
-        <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', toneClass)}>{icon}</span>
-      </div>
     </div>
   );
 }

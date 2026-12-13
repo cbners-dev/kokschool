@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   ClipboardList,
   FileUp,
-  GraduationCap,
   Plus,
   Search,
   Trash2,
@@ -68,7 +67,6 @@ export default function PortalAssignments() {
     removeAssignment,
     submitAssignment,
     gradeSubmission,
-    pointEntries,
     awardBadge,
     teacherAssignments,
   } = useDataStore();
@@ -168,28 +166,6 @@ export default function PortalAssignments() {
     : 0;
   const classCount = active ? students.filter((s) => s.className === active.className).length : 0;
 
-  const pendingForFamily = scopedAssignments.filter(
-    (a) => !submissionFor(a.id) && daysUntil(a.dueDate) >= 0,
-  ).length;
-  const gradedForFamily = submissions.filter(
-    (s) => s.studentId === activeStudent?.id && s.score !== undefined,
-  ).length;
-  const averageForFamily = (() => {
-    const scored = submissions.filter(
-      (s) => s.studentId === activeStudent?.id && s.score !== undefined,
-    );
-    if (!scored.length) return 0;
-    const assignmentPoints = scored.map(
-      (s) => assignments.find((a) => a.id === s.assignmentId)?.points ?? 10,
-    );
-    const totalPossible = assignmentPoints.reduce((n, p) => n + p, 0);
-    return totalPossible
-      ? Math.round((scored.reduce((n, s) => n + (s.score ?? 0), 0) / totalPossible) * 100)
-      : 0;
-  })();
-
-  const pendingGrading = submissions.filter((s) => s.score === undefined).length;
-
   const resetForm = () => {
     setForm(emptyForm);
     setQuestions([blankQuestion('Multiple choice')]);
@@ -281,24 +257,6 @@ export default function PortalAssignments() {
           ))}
         </div>
       )}
-
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {isFamily ? (
-          <>
-            <Summary label="Pending" value={pendingForFamily} hint="Due now or later" tone="gold" />
-            <Summary label="Submitted" value={submissions.filter((s) => s.studentId === activeStudent?.id).length} hint="Assignments handed in" tone="emerald" />
-            <Summary label="Graded" value={gradedForFamily} hint="With teacher feedback" tone="sky" />
-            <Summary label="Average score" value={`${averageForFamily}%`} hint="Across graded work" tone="red" />
-          </>
-        ) : (
-          <>
-            <Summary label="Assignments" value={scopedAssignments.length} hint="In your division" tone="gold" />
-            <Summary label="Submissions" value={submissions.length} hint="Across all classes" tone="emerald" />
-            <Summary label="Awaiting marking" value={pendingGrading} hint="Teacher action needed" tone="red" />
-            <Summary label="Points awarded" value={pointEntries.filter((p) => p.category === 'Assignment').length * 10} hint="For completed work" tone="ink" />
-          </>
-        )}
-      </section>
 
       <Panel bodyClassName="p-0">
         <div className="flex flex-col gap-3 border-b border-black/5 p-4">
@@ -656,41 +614,3 @@ export default function PortalAssignments() {
     </div>
   );
 }
-
-function Summary({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string | number;
-  hint: string;
-  tone: 'gold' | 'red' | 'ink' | 'emerald' | 'sky';
-}) {
-  const toneClass =
-    tone === 'red'
-      ? 'bg-brand-red/10 text-brand-red'
-      : tone === 'ink'
-        ? 'bg-brand-ink text-brand-gold'
-        : tone === 'emerald'
-          ? 'bg-emerald-50 text-emerald-600'
-          : tone === 'sky'
-            ? 'bg-sky-50 text-sky-600'
-            : 'bg-brand-gold/20 text-brand-gold-dark';
-  return (
-    <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-          <p className="mt-2 font-display text-2xl font-bold text-brand-ink">{value}</p>
-          <p className="mt-1 text-[11px] text-slate-400">{hint}</p>
-        </div>
-        <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', toneClass)}>
-          <GraduationCap className="h-5 w-5" />
-        </span>
-      </div>
-    </div>
-  );
-}
-

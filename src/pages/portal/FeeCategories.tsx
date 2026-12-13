@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Coins, Layers, Pencil, Plus, Power, Search, Tags, Trash2, Wallet } from 'lucide-react';
+import { Layers, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   divisionName,
@@ -13,7 +13,6 @@ import {
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { canAccessFeature, canManage } from '@/lib/access';
-import { cn } from '@/lib/cn';
 
 const TYPE_LABELS: Record<FeeCategoryType, string> = {
   tuition: 'Tuition',
@@ -98,12 +97,6 @@ export default function PortalFeeCategories() {
         return a.name.localeCompare(b.name);
       });
   }, [scoped, divisionFilter, typeFilter, search]);
-
-  const active = scoped.filter((category) => category.isActive);
-  const totalFor = (division: DivisionKey) =>
-    active
-      .filter((category) => !category.division || category.division === division)
-      .reduce((sum, category) => sum + category.amount, 0);
 
   const openNew = () => setEditing(blankDraft(seesBothDivisions ? 'ALL' : (user?.division ?? 'ALL')));
 
@@ -216,37 +209,6 @@ export default function PortalFeeCategories() {
           {notice}
         </div>
       )}
-
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        {[
-          { label: 'Categories', value: String(scoped.length), icon: Tags, tone: 'text-brand-ink' },
-          { label: 'Active', value: String(active.length), icon: Power, tone: 'text-emerald-600' },
-          {
-            label: 'Nursery & Primary total',
-            value: naira(totalFor('NURSERY_PRIMARY')),
-            icon: Coins,
-            tone: 'text-brand-gold-dark',
-          },
-          {
-            label: 'High School total',
-            value: naira(totalFor('HIGH_SCHOOL')),
-            icon: Wallet,
-            tone: 'text-brand-red',
-          },
-        ].map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-black/5 bg-white p-3 sm:p-4 shadow-sm">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400 leading-tight">{kpi.label}</p>
-                <p className={cn('mt-1 sm:mt-1.5 truncate font-display text-base sm:text-xl font-bold', kpi.tone)}>{kpi.value}</p>
-              </div>
-              <span className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-400">
-                <kpi.icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
 
       {scoped.length === 0 ? (
         <Panel

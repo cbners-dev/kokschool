@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Award,
   CheckCircle2,
-  Clock,
   FileQuestion,
   Lock,
   Plus,
   ShieldCheck,
   Timer,
-  Trophy,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
@@ -73,7 +70,6 @@ export default function PortalQuizzes() {
     removeQuiz,
     submitQuizAttempt,
     awardBadge,
-    pointsConfig,
     teacherAssignments,
   } = useDataStore();
 
@@ -136,15 +132,6 @@ export default function PortalQuizzes() {
   }, [activeQuiz, activeStudent]);
 
   const ranking = selectedQuiz ? quizRanking(selectedQuiz, students, quizAttempts) : [];
-  const familyRanking = activeStudent && selectedQuiz
-    ? quizRanking(
-        selectedQuiz,
-        students.filter((s) => s.className === activeStudent.className),
-        quizAttempts,
-      )
-    : [];
-  const myRank = familyRanking.find((row) => row.student.id === activeStudent?.id);
-
   const termRows = useMemo(() => {
     if (isFamily && activeStudent) {
       return termQuizRanking(
@@ -280,13 +267,6 @@ export default function PortalQuizzes() {
             <Plus className="h-4 w-4" /> Schedule quiz
           </button>
         )}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Summary icon={<FileQuestion className="h-5 w-5" />} label="Quizzes" value={scopedQuizzes.length} hint="Scheduled this term" tone="gold" />
-        <Summary icon={<Clock className="h-5 w-5" />} label="Open now" value={scopedQuizzes.filter((q) => quizStatus(q) === 'open').length} hint="Available to start" tone="emerald" />
-        <Summary icon={<Award className="h-5 w-5" />} label="My best score" value={isFamily ? `${Math.max(0, ...quizAttempts.filter((a) => a.studentId === activeStudent?.id).map((a) => a.score))}%` : `${pointsConfig.perfectQuiz} pts`} hint={isFamily ? 'Across weekly quizzes' : 'For a perfect quiz'} tone="sky" />
-        <Summary icon={<Trophy className="h-5 w-5" />} label={isFamily ? 'Current rank' : 'Participants'} value={isFamily ? (myRank ? ordinal(myRank.position) : '—') : quizAttempts.length} hint={isFamily ? `${activeStudent?.className ?? ''} class` : 'Attempts recorded'} tone="red" />
       </div>
 
       {isFamily && scopedStudents.length > 1 && (
@@ -634,43 +614,6 @@ export default function PortalQuizzes() {
           </div>
         </form>
       </Modal>
-    </div>
-  );
-}
-
-function Summary({
-  icon,
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string | number;
-  hint: string;
-  tone: 'gold' | 'red' | 'ink' | 'emerald' | 'sky';
-}) {
-  const toneClass =
-    tone === 'red'
-      ? 'bg-brand-red/10 text-brand-red'
-      : tone === 'ink'
-        ? 'bg-brand-ink text-brand-gold'
-        : tone === 'emerald'
-          ? 'bg-emerald-50 text-emerald-600'
-          : tone === 'sky'
-            ? 'bg-sky-50 text-sky-600'
-            : 'bg-brand-gold/20 text-brand-gold-dark';
-  return (
-    <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-          <p className="mt-2 font-display text-2xl font-bold text-brand-ink">{value}</p>
-          <p className="mt-1 text-[11px] text-slate-400">{hint}</p>
-        </div>
-        <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', toneClass)}>{icon}</span>
-      </div>
     </div>
   );
 }

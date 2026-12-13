@@ -66,10 +66,6 @@ export default function PortalFees() {
     .filter((p) => ids.has(p.studentId))
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 
-  const billed = scoped.reduce((n, s) => n + s.feesTotal, 0);
-  const paid = scoped.reduce((n, s) => n + s.feesPaid, 0);
-  const outstanding = scoped.reduce((n, s) => n + feeBalance(s), 0);
-  const rate = billed ? Math.round((paid / billed) * 100) : 0;
   const arrears = scoped.filter((s) => feeBalance(s) > 0).sort((a, b) => feeBalance(b) - feeBalance(a));
 
   const byClass = useMemo(() => {
@@ -336,20 +332,6 @@ export default function PortalFees() {
           <p>{payNotice}</p>
         </div>
       )}
-
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        {[
-          { label: 'Total billed', value: naira(billed), tone: 'text-brand-ink' },
-          { label: 'Collected', value: naira(paid), tone: 'text-emerald-600' },
-          { label: 'Outstanding', value: naira(outstanding), tone: 'text-brand-red' },
-          { label: 'Collection rate', value: `${rate}%`, tone: 'text-brand-gold-dark' },
-        ].map((k) => (
-          <div key={k.label} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{k.label}</p>
-            <p className={cn('mt-1.5 font-display text-xl font-bold', k.tone)}>{k.value}</p>
-          </div>
-        ))}
-      </div>
 
       <Panel bodyClassName="p-0">
         <div className="flex flex-col gap-3 border-b border-black/5 p-4 sm:flex-row sm:items-center">

@@ -4,12 +4,8 @@ import {
   Award,
   CheckCircle2,
   Coins,
-  Gift,
-  Medal,
   Settings2,
   Sparkles,
-  Star,
-  Users,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
@@ -103,13 +99,6 @@ export default function PortalAchievements() {
       .map((row, index) => ({ ...row, position: index + 1 }));
   }, [isFamily, activeStudent, students, scopedStudents, pointEntries, redemptions, studentBadges]);
 
-  const myRank = leaderboard.find((row) => row.student.id === activeStudent?.id);
-  const myChallengePoints = activeStudent
-    ? pointEntries
-        .filter((entry) => entry.studentId === activeStudent.id && entry.category === 'Challenge')
-        .reduce((sum, entry) => sum + entry.points, 0)
-    : 0;
-
   const pendingRedemptions = redemptions.filter((redemption) => redemption.status === 'Pending');
 
   const submitAward = (e: React.FormEvent) => {
@@ -191,24 +180,6 @@ export default function PortalAchievements() {
           <CheckCircle2 className="h-4 w-4" /> {message} <span className="ml-auto text-[10px] font-medium text-emerald-600">Tap to dismiss</span>
         </button>
       )}
-
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {isFamily ? (
-          <>
-            <Summary icon={<Coins className="h-5 w-5" />} label="Points balance" value={myPoints.balance} hint={`${myPoints.earned} earned · ${myPoints.spent} redeemed`} tone="gold" />
-            <Summary icon={<Medal className="h-5 w-5" />} label="Class position" value={myRank ? ordinal(myRank.position) : '—'} hint={`${activeStudent?.className ?? ''} leaderboard`} tone="sky" />
-            <Summary icon={<Award className="h-5 w-5" />} label="Badges earned" value={myBadges.length} hint={`Of ${badges.length} possible badges`} tone="emerald" />
-            <Summary icon={<Star className="h-5 w-5" />} label="Challenge points" value={myChallengePoints} hint="Learning challenges this term" tone="red" />
-          </>
-        ) : (
-          <>
-            <Summary icon={<Coins className="h-5 w-5" />} label="Points awarded" value={pointEntries.reduce((n, p) => n + p.points, 0)} hint={`${pointEntries.length} entries`} tone="gold" />
-            <Summary icon={<Award className="h-5 w-5" />} label="Badges awarded" value={studentBadges.length} hint={`${badges.length} badge types`} tone="emerald" />
-            <Summary icon={<Gift className="h-5 w-5" />} label="Pending rewards" value={pendingRedemptions.length} hint={`${rewards.reduce((n, r) => n + r.stock, 0)} items in stock`} tone="red" />
-            <Summary icon={<Users className="h-5 w-5" />} label="Students engaged" value={new Set(pointEntries.map((p) => p.studentId)).size} hint="With at least one point" tone="ink" />
-          </>
-        )}
-      </section>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.1fr_0.9fr]">
         <Panel title="Points leaderboard" description={isFamily ? 'Your class, ranked by current points balance.' : 'Students in your division, ranked by current points balance.'} bodyClassName="p-0">
@@ -515,43 +486,6 @@ export default function PortalAchievements() {
           </div>
         </form>
       </Modal>
-    </div>
-  );
-}
-
-function Summary({
-  icon,
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string | number;
-  hint: string;
-  tone: 'gold' | 'red' | 'ink' | 'emerald' | 'sky';
-}) {
-  const toneClass =
-    tone === 'red'
-      ? 'bg-brand-red/10 text-brand-red'
-      : tone === 'ink'
-        ? 'bg-brand-ink text-brand-gold'
-        : tone === 'emerald'
-          ? 'bg-emerald-50 text-emerald-600'
-          : tone === 'sky'
-            ? 'bg-sky-50 text-sky-600'
-            : 'bg-brand-gold/20 text-brand-gold-dark';
-  return (
-    <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-          <p className="mt-2 font-display text-2xl font-bold text-brand-ink">{value}</p>
-          <p className="mt-1 text-[11px] text-slate-400">{hint}</p>
-        </div>
-        <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', toneClass)}>{icon}</span>
-      </div>
     </div>
   );
 }
