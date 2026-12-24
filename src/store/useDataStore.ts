@@ -631,12 +631,23 @@ function makeStudentId(usedIds: Set<string>): string {
   return id;
 }
 
+/** Prefix printed on every pupil admission number. */
+const ADMISSION_PREFIX = 'KKIC';
+/** Older prefixes still counted when picking the next sequence, so existing
+ *  admission numbers never collide with newly generated ones. */
+const LEGACY_ADMISSION_PREFIXES = ['KOK'];
+
+function formatAdmissionNo(year: number, sequence: number): string {
+  return `${ADMISSION_PREFIX}/${year}/${String(sequence).padStart(3, '0')}`;
+}
+
 /** Next unused current-year admission sequence among the visible students. */
 function nextAdmissionSequence(students: Student[], year: number): number {
-  const prefix = `KOK/${year}/`;
+  const prefixes = [ADMISSION_PREFIX, ...LEGACY_ADMISSION_PREFIXES].map((code) => `${code}/${year}/`);
   let max = 0;
   for (const student of students) {
-    if (!student.admissionNo.startsWith(prefix)) continue;
+    const prefix = prefixes.find((candidate) => student.admissionNo.startsWith(candidate));
+    if (!prefix) continue;
     const suffix = Number(student.admissionNo.slice(prefix.length));
     if (Number.isFinite(suffix) && suffix > max) max = suffix;
   }
@@ -826,7 +837,7 @@ const dateTimeOffset = (hours: number) => new Date(Date.now() + hours * 3_600_00
 const seedStudents: Student[] = [
   {
     id: 'kok-1001',
-    admissionNo: 'KOK/2024/001',
+    admissionNo: 'KKIC/2024/001',
     firstName: 'Zara',
     surname: 'Okafor',
     gender: 'Female',
@@ -851,7 +862,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1002',
-    admissionNo: 'KOK/2023/014',
+    admissionNo: 'KKIC/2023/014',
     firstName: 'Chidera',
     surname: 'Ibrahim',
     middleName: 'Chukwuemeka',
@@ -877,7 +888,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1003',
-    admissionNo: 'KOK/2025/032',
+    admissionNo: 'KKIC/2025/032',
     firstName: 'Amara',
     surname: 'Nwosu',
     gender: 'Female',
@@ -893,7 +904,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1004',
-    admissionNo: 'KOK/2022/006',
+    admissionNo: 'KKIC/2022/006',
     firstName: 'Tobi',
     surname: 'Adeyemi',
     gender: 'Male',
@@ -909,7 +920,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1005',
-    admissionNo: 'KOK/2025/041',
+    admissionNo: 'KKIC/2025/041',
     firstName: 'Halima',
     surname: 'Bello',
     gender: 'Female',
@@ -925,7 +936,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1006',
-    admissionNo: 'KOK/2021/003',
+    admissionNo: 'KKIC/2021/003',
     firstName: 'Emeka',
     surname: 'Eze',
     gender: 'Male',
@@ -941,7 +952,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1007',
-    admissionNo: 'KOK/2024/022',
+    admissionNo: 'KKIC/2024/022',
     firstName: 'Similoluwa',
     surname: 'Ade',
     gender: 'Female',
@@ -957,7 +968,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1008',
-    admissionNo: 'KOK/2024/027',
+    admissionNo: 'KKIC/2024/027',
     firstName: 'Khalid',
     surname: 'Ibrahim',
     gender: 'Male',
@@ -982,7 +993,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1009',
-    admissionNo: 'KOK/2023/019',
+    admissionNo: 'KKIC/2023/019',
     firstName: 'Ngozi',
     surname: 'Chukwu',
     gender: 'Female',
@@ -998,7 +1009,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1010',
-    admissionNo: 'KOK/2025/048',
+    admissionNo: 'KKIC/2025/048',
     firstName: 'David',
     surname: 'Okon',
     gender: 'Male',
@@ -1014,7 +1025,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1011',
-    admissionNo: 'KOK/2022/011',
+    admissionNo: 'KKIC/2022/011',
     firstName: 'Rukayat',
     surname: 'Yusuf',
     gender: 'Female',
@@ -1030,7 +1041,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1012',
-    admissionNo: 'KOK/2025/052',
+    admissionNo: 'KKIC/2025/052',
     firstName: 'Ifeanyi',
     surname: 'Mba',
     gender: 'Male',
@@ -1046,7 +1057,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1013',
-    admissionNo: 'KOK/2024/017',
+    admissionNo: 'KKIC/2024/017',
     firstName: 'Farouk',
     surname: 'Adebayo',
     gender: 'Male',
@@ -1063,7 +1074,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1014',
-    admissionNo: 'KOK/2024/018',
+    admissionNo: 'KKIC/2024/018',
     firstName: 'Michelle',
     surname: 'Okafor',
     gender: 'Female',
@@ -1080,7 +1091,7 @@ const seedStudents: Student[] = [
   },
   {
     id: 'kok-1015',
-    admissionNo: 'KOK/2024/031',
+    admissionNo: 'KKIC/2024/031',
     firstName: 'Damilola',
     surname: 'Salami',
     gender: 'Female',
@@ -2757,7 +2768,7 @@ export const useDataStore = create<DataState>()(
         let sequence = nextAdmissionSequence(existing, year);
         let admissionNo = '';
         do {
-          admissionNo = `KOK/${year}/${String(sequence).padStart(3, '0')}`;
+          admissionNo = formatAdmissionNo(year, sequence);
           sequence += 1;
         } while (usedAdmissions.has(admissionNo));
         const student: Student = {
@@ -2785,7 +2796,7 @@ export const useDataStore = create<DataState>()(
           usedIds.add(id);
           let admissionNo = '';
           do {
-            admissionNo = `KOK/${year}/${String(sequence).padStart(3, '0')}`;
+            admissionNo = formatAdmissionNo(year, sequence);
             sequence += 1;
           } while (usedAdmissions.has(admissionNo));
           usedAdmissions.add(admissionNo);
