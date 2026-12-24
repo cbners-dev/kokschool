@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { parsePupilRegisterPdf } from '../../../src/lib/pupilPdf';
+import { parsePupilRegisterPdf } from '../../../src/lib/pupilPdf.js';
 
 export const config = { runtime: 'nodejs' };
 

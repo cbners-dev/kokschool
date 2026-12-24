@@ -3,7 +3,7 @@ import {
   parsePupilRegisterPages,
   type PdfTextItem,
   type PupilRegisterParseResult,
-} from './pupilImport';
+} from './pupilImport.js';
 
 /**
  * Dependency-free PDF text extraction for pupil registers exported as simple
