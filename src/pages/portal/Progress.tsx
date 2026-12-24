@@ -61,7 +61,7 @@ export default function PortalProgress() {
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
 
-  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id, user?.legacyId);
   const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];

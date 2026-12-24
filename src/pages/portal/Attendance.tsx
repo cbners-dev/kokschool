@@ -25,7 +25,7 @@ export default function PortalAttendance() {
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const canMark = canManageFeature(user?.role, 'attendance');
 
-  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id, user?.legacyId);
   const myClasses = teacherClassNames(myAssignment);
   const scoped = useMemo(() => {
     if (!user) return [];

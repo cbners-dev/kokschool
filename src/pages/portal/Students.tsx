@@ -39,7 +39,7 @@ const emptyStudent = {
   emergencyContactPhone: '',
   medicalNotes: '',
   status: 'Active' as Student['status'],
-  feesTotal: 300000,
+  feesTotal: 0,
 };
 
 export default function PortalStudents() {
@@ -52,7 +52,7 @@ export default function PortalStudents() {
   const [selected, setSelected] = useState<Student | null>(null);
   const [form, setForm] = useState(emptyStudent);
 
-  const myTeacherAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myTeacherAssignment = getTeacherAssignment(teacherAssignments, user?.id, user?.legacyId);
   const myTeacherClasses = teacherClassNames(myTeacherAssignment);
   const classOptions = useMemo(() => {
     const pool = students.filter((st) => st.division === activeDivision)

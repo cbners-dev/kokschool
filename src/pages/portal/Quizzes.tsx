@@ -91,7 +91,7 @@ export default function PortalQuizzes() {
   const canManage =
     user?.role === 'TEACHER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
-  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id, user?.legacyId);
   const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];

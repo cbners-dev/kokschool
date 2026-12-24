@@ -5,6 +5,8 @@ import { DEMO_ACCOUNTS, DIVISION_LABELS, ROLE_LABELS, useAuthStore, type Divisio
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { STAFF_PERMISSION_ROWS, canManage } from '@/lib/access';
 import { divisionMatches, useActiveDivision } from '@/lib/division';
+import { addressedName, embeddedTitleOf, normaliseSalutation, SALUTATION_OPTIONS } from '@/lib/names';
+import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/cn';
 
 const staffColumns = [
@@ -23,6 +25,7 @@ type PersonDraft = {
   email: string;
   role: PortalPerson['role'];
   division: Division;
+  salutation: string;
   title: string;
   phone: string;
   linkedStudentIds: string;
@@ -36,7 +39,7 @@ const emptyPerson = (role: PortalPerson['role'], division: Division = 'ALL'): Pe
       : role === 'ADMIN_SECONDARY' ? 'HIGH_SCHOOL'
         : role === 'TEACHER' ? division
           : 'ALL',
-  title: '', phone: '', linkedStudentIds: '', active: true,
+  salutation: '', title: '', phone: '', linkedStudentIds: '', active: true,
 });
 
 export default function PortalTeam() {
@@ -58,6 +61,7 @@ export default function PortalTeam() {
       if (a.user.role === 'SUPER_ADMIN') continue; // managed separately
       byEmail.set(a.email.toLowerCase(), {
         id: a.user.id, name: a.user.name, email: a.email, role: a.user.role as PortalPerson['role'], division: a.user.division,
+        salutation: a.user.salutation ?? embeddedTitleOf(a.user.name),
         title: a.user.title, phone: a.user.phone, linkedStudentIds: a.user.linkedStudentIds, active: true,
       });
     }
@@ -100,14 +104,14 @@ export default function PortalTeam() {
     const needle = q.trim().toLowerCase();
     return parentAccounts.filter((a) => {
       const wards = divisionStudents.filter((st) => (a.linkedStudentIds ?? []).includes(st.id) || st.guardianEmail?.toLowerCase() === a.email.toLowerCase());
-      const hay = `${a.name} ${a.email} ${wards.map((w) => fullName(w)).join(' ')}`.toLowerCase();
+      const hay = `${a.salutation ?? ''} ${a.name} ${a.email} ${wards.map((w) => fullName(w)).join(' ')}`.toLowerCase();
       return !needle || hay.includes(needle);
     });
   }, [parentAccounts, divisionStudents, q]);
 
   const filteredStaff = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return staffAccounts.filter((a) => !needle || `${a.name} ${a.email} ${ROLE_LABELS[a.role]} ${DIVISION_LABELS[a.division]}`.toLowerCase().includes(needle));
+    return staffAccounts.filter((a) => !needle || `${a.salutation ?? ''} ${a.name} ${a.email} ${ROLE_LABELS[a.role]} ${DIVISION_LABELS[a.division]}`.toLowerCase().includes(needle));
   }, [staffAccounts, q]);
 
   const filteredTeachers = useMemo(() => {
@@ -116,7 +120,7 @@ export default function PortalTeam() {
       const asg = teacherAssignments.find((x) => x.userId === a.id);
       const classes = teacherClassNames(asg).join(' ');
       const subjects = (asg?.subjects ?? []).join(' ');
-      const hay = `${a.name} ${a.email} ${DIVISION_LABELS[a.division]} ${classes} ${subjects}`.toLowerCase();
+      const hay = `${a.salutation ?? ''} ${a.name} ${a.email} ${DIVISION_LABELS[a.division]} ${classes} ${subjects}`.toLowerCase();
       return !needle || hay.includes(needle);
     });
   }, [teacherAccounts, teacherAssignments, q]);
@@ -147,9 +151,9 @@ export default function PortalTeam() {
     setEditingPerson(emptyPerson(role, activeDivision));
   };
   const openEditPerson = (p: PortalPerson) => {
-    setEditingPerson({ id: p.id, name: p.name, email: p.email, role: p.role, division: p.division, title: p.title ?? '', phone: p.phone ?? '', linkedStudentIds: (p.linkedStudentIds ?? []).join(', '), active: p.active !== false });
+    setEditingPerson({ id: p.id, name: p.name, email: p.email, role: p.role, division: p.division, salutation: p.salutation ?? embeddedTitleOf(p.name), title: p.title ?? '', phone: p.phone ?? '', linkedStudentIds: (p.linkedStudentIds ?? []).join(', '), active: p.active !== false });
   };
-  const savePerson = (e: React.FormEvent) => {
+  const savePerson = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPerson) return;
     const name = editingPerson.name.trim();
@@ -157,8 +161,25 @@ export default function PortalTeam() {
     if (!name || !email) return;
     const id = editingPerson.id || ('usr-' + editingPerson.role.toLowerCase() + '-' + Date.now());
     const linkedStudentIds = editingPerson.linkedStudentIds.split(',').map((s)=>s.trim()).filter(Boolean);
-    upsertPerson({ id, name, email, role: editingPerson.role, division: editingPerson.division, title: editingPerson.title.trim() || undefined, phone: editingPerson.phone.trim() || undefined, linkedStudentIds: linkedStudentIds.length ? linkedStudentIds : undefined, active: editingPerson.active });
-    setMsg((editingPerson.id ? 'Person updated.' : 'Person added.') + ' (Portal record saved.)');
+    const salutation = normaliseSalutation(editingPerson.salutation) || undefined;
+    upsertPerson({ id, name, email, role: editingPerson.role, division: editingPerson.division, salutation, title: editingPerson.title.trim() || undefined, phone: editingPerson.phone.trim() || undefined, linkedStudentIds: linkedStudentIds.length ? linkedStudentIds : undefined, active: editingPerson.active });
+    let syncFailed = false;
+    if (supabase) {
+      const { error } = await supabase.rpc('admin_set_profile_salutation', {
+        p_email: email,
+        p_salutation: salutation ?? '',
+      });
+      if (error) {
+        syncFailed = true;
+        console.warn('[team] could not sync profile title:', error.message);
+      }
+    }
+    setMsg(
+      (editingPerson.id ? 'Person updated.' : 'Person added.') +
+        (syncFailed
+          ? ' (Portal record saved; account title sync will retry after the database update.)'
+          : ' (Portal record and title saved.)'),
+    );
     window.setTimeout(() => setMsg(''), 3000);
     setEditingPerson(null);
   };
@@ -255,6 +276,7 @@ export default function PortalTeam() {
             <table className="w-full min-w-[860px] text-left text-xs">
               <thead className="bg-slate-50">
                 <tr className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-3">Title</th>
                   <th className="px-4 py-3">Parent</th>
                   <th className="px-4 py-3">Email</th>
                   <th className="px-4 py-3">Linked wards</th>
@@ -265,9 +287,12 @@ export default function PortalTeam() {
               <tbody>
                 {filteredParents.map((a) => {
                   const wards = divisionStudents.filter((st) => (a.linkedStudentIds ?? []).includes(st.id) || st.guardianEmail?.toLowerCase() === a.email.toLowerCase());
+                  const formal = addressedName(a.name, a.salutation);
+                  const title = a.salutation || embeddedTitleOf(a.name);
                   return (
                     <tr key={a.id} className="border-t border-black/5">
-                      <td className="px-4 py-3"><span className="font-bold text-brand-ink">{a.name}</span><span className="block text-[10px] text-slate-400">{a.title || 'Parent / Guardian'}</span></td>
+                      <td className="px-4 py-3 font-semibold text-brand-ink">{title || '—'}</td>
+                      <td className="px-4 py-3"><span className="font-bold text-brand-ink">{formal}</span><span className="block text-[10px] text-slate-400">{formal !== a.name ? a.name : (a.title || 'Parent / Guardian')}</span></td>
                       <td className="px-4 py-3 font-mono text-[10px] text-slate-500">{a.email}</td>
                       <td className="px-4 py-3 text-slate-600">{wards.length ? wards.map((w) => `${fullName(w)} (${w.className})`).join(', ') : '—'}</td>
                       <td className="px-4 py-3"><Badge tone={a.active === false ? 'slate' : 'emerald'}>{a.active === false ? 'Inactive' : 'Active'}</Badge></td>
@@ -288,6 +313,7 @@ export default function PortalTeam() {
             <table className="w-full min-w-[860px] text-left text-xs">
               <thead className="bg-slate-50">
                 <tr className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-3">Title</th>
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Role</th>
                   <th className="px-4 py-3">Division scope</th>
@@ -297,16 +323,22 @@ export default function PortalTeam() {
                 </tr>
               </thead>
               <tbody>
-                {filteredStaff.map((account) => (
-                  <tr key={account.id} className="border-t border-black/5">
-                    <td className="px-4 py-3"><span className="font-bold text-brand-ink">{account.name}</span><span className="block text-[10px] text-slate-400">{account.title || ROLE_LABELS[account.role]}</span></td>
-                    <td className="px-4 py-3"><Badge tone="gold">{ROLE_LABELS[account.role]}</Badge></td>
-                    <td className="px-4 py-3 text-slate-500">{DIVISION_LABELS[account.division]}</td>
-                    <td className="px-4 py-3 font-mono text-[10px] text-slate-500">{account.email}</td>
-                    <td className="px-4 py-3"><Badge tone={account.active === false ? 'slate' : 'emerald'}>{account.active === false ? 'Inactive' : 'Active'}</Badge></td>
-                    {canEdit && <td className="px-4 py-3 text-right"><div className="inline-flex gap-2"><button type="button" onClick={()=>openEditPerson(account)} className="inline-flex items-center gap-1 rounded-lg border border-black/10 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"><Pencil className="h-3 w-3"/>Edit</button><button type="button" onClick={()=>setDeletingPerson(account)} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[10px] font-semibold text-rose-600 hover:bg-rose-50"><Trash2 className="h-3 w-3"/>Remove</button></div></td>}
-                  </tr>
-                ))}
+                {filteredStaff.map((account) => {
+                  const formal = addressedName(account.name, account.salutation);
+                  const title = account.salutation || embeddedTitleOf(account.name);
+                  const subtitle = account.name !== formal ? `${account.name} · ${account.title || ROLE_LABELS[account.role]}` : (account.title || ROLE_LABELS[account.role]);
+                  return (
+                    <tr key={account.id} className="border-t border-black/5">
+                      <td className="px-4 py-3 font-semibold text-brand-ink">{title || '—'}</td>
+                      <td className="px-4 py-3"><span className="font-bold text-brand-ink">{formal}</span><span className="block text-[10px] text-slate-400">{subtitle}</span></td>
+                      <td className="px-4 py-3"><Badge tone="gold">{ROLE_LABELS[account.role]}</Badge></td>
+                      <td className="px-4 py-3 text-slate-500">{DIVISION_LABELS[account.division]}</td>
+                      <td className="px-4 py-3 font-mono text-[10px] text-slate-500">{account.email}</td>
+                      <td className="px-4 py-3"><Badge tone={account.active === false ? 'slate' : 'emerald'}>{account.active === false ? 'Inactive' : 'Active'}</Badge></td>
+                      {canEdit && <td className="px-4 py-3 text-right"><div className="inline-flex gap-2"><button type="button" onClick={()=>openEditPerson(account)} className="inline-flex items-center gap-1 rounded-lg border border-black/10 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"><Pencil className="h-3 w-3"/>Edit</button><button type="button" onClick={()=>setDeletingPerson(account)} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[10px] font-semibold text-rose-600 hover:bg-rose-50"><Trash2 className="h-3 w-3"/>Remove</button></div></td>}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -392,8 +424,20 @@ export default function PortalTeam() {
         {editingPerson && (
           <form className="space-y-4" onSubmit={savePerson}>
             <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Title" hint="Salutation used with their surname, e.g. Mr., Mrs., Dr.">
+                <select className={fieldClass} value={editingPerson.salutation} onChange={(e)=>setEditingPerson({...editingPerson,salutation:e.target.value})}>
+                  <option value="">No title</option>
+                  {SALUTATION_OPTIONS.map((option) => (
+                    <option key={option} value={option}>{option}</option>
+                  ))}
+                  {editingPerson.salutation && !(SALUTATION_OPTIONS as readonly string[]).includes(editingPerson.salutation) && (
+                    <option value={editingPerson.salutation}>{editingPerson.salutation}</option>
+                  )}
+                </select>
+              </Field>
               <Field label="Full name" required><input className={fieldClass} value={editingPerson.name} onChange={(e)=>setEditingPerson({...editingPerson,name:e.target.value})} required /></Field>
               <Field label="Email" required><input type="email" className={fieldClass} value={editingPerson.email} onChange={(e)=>setEditingPerson({...editingPerson,email:e.target.value})} required /></Field>
+              <Field label="Position / role"><input className={fieldClass} value={editingPerson.title} onChange={(e)=>setEditingPerson({...editingPerson,title:e.target.value})} placeholder="e.g. Class Teacher, Bursar" /></Field>
               <Field label="Role" required>
                 <select className={fieldClass} value={editingPerson.role} onChange={(e)=>setEditingPerson({...editingPerson, role:e.target.value as PortalPerson['role']})}>
                   {PERSON_ROLES.map((r)=><option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
@@ -405,7 +449,6 @@ export default function PortalTeam() {
                   <option value="ALL">All divisions</option>
                 </select>
               </Field>
-              <Field label="Title / position"><input className={fieldClass} value={editingPerson.title} onChange={(e)=>setEditingPerson({...editingPerson,title:e.target.value})} placeholder="e.g. Class Teacher, Bursar" /></Field>
               <Field label="Phone"><input className={fieldClass} value={editingPerson.phone} onChange={(e)=>setEditingPerson({...editingPerson,phone:e.target.value})} /></Field>
               <Field label="Linked student IDs" hint="Comma-separated student IDs (for parent/student accounts), e.g. kok-1002, kok-1008">
                 <input className={fieldClass} value={editingPerson.linkedStudentIds} onChange={(e)=>setEditingPerson({...editingPerson,linkedStudentIds:e.target.value})} placeholder="kok-1002" />

@@ -21,12 +21,16 @@ export type Division = 'NURSERY_PRIMARY' | 'HIGH_SCHOOL' | 'ALL';
 
 export interface PortalUser {
   id: string;
+  /** Original portal/demo id; teacher class assignments are stored under it. */
+  legacyId?: string;
   name: string;
   email: string;
   role: Role;
   roleLabel: string;
   division: Division;
   phone?: string;
+  /** Formal title/salutation used when addressing the person, e.g. "Mrs.". */
+  salutation?: string;
   title?: string;
   avatarUrl?: string;
   signatureUrl?: string;
@@ -294,6 +298,7 @@ type ProfileRow = {
   role: Role;
   division: Division;
   title: string | null;
+  salutation: string | null;
   phone: string | null;
   avatar_url: string | null;
   signature_url: string | null;
@@ -303,12 +308,14 @@ type ProfileRow = {
 function profileToUser(row: ProfileRow): PortalUser {
   return {
     id: row.id,
+    legacyId: row.legacy_id,
     name: row.name,
     email: row.email,
     role: row.role,
     roleLabel: ROLE_LABELS[row.role] ?? 'Portal User',
     division: row.division,
     phone: row.phone ?? undefined,
+    salutation: row.salutation ?? undefined,
     title: row.title ?? undefined,
     avatarUrl: row.avatar_url ?? undefined,
     signatureUrl: row.signature_url ?? undefined,
@@ -319,15 +326,22 @@ function profileToUser(row: ProfileRow): PortalUser {
 /** Build a usable portal user from Supabase auth metadata when the profiles
  *  row is not readable yet (e.g. right after account creation). */
 function userFromAuthUser(authUser: User): PortalUser | null {
-  const meta = (authUser.user_metadata ?? {}) as Partial<PortalUser> & { role?: Role; avatarUrl?: string; signatureUrl?: string };
+  const meta = (authUser.user_metadata ?? {}) as Partial<PortalUser> & {
+    role?: Role;
+    avatarUrl?: string;
+    signatureUrl?: string;
+    legacy_id?: string;
+  };
   if (!meta.role || !authUser.email) return null;
   return {
     id: authUser.id,
+    legacyId: meta.legacyId ?? meta.legacy_id,
     name: meta.name ?? authUser.email.split('@')[0],
     email: authUser.email,
     role: meta.role,
     roleLabel: ROLE_LABELS[meta.role] ?? 'Portal User',
     division: meta.division ?? 'ALL',
+    salutation: meta.salutation,
     title: meta.title,
     avatarUrl: meta.avatarUrl,
     signatureUrl: meta.signatureUrl,
@@ -424,7 +438,7 @@ export const useAuthStore = create<AuthState>()(
           void Promise.resolve(
             supabase
               .from('profiles')
-              .update({ name: next.name, title: next.title ?? null, phone: next.phone ?? null, avatar_url: next.avatarUrl ?? null, signature_url: next.signatureUrl ?? null })
+              .update({ name: next.name, title: next.title ?? null, salutation: next.salutation ?? null, phone: next.phone ?? null, avatar_url: next.avatarUrl ?? null, signature_url: next.signatureUrl ?? null })
               .eq('id', next.id),
           ).then(({ error }) => {
             if (error) console.warn('[auth] profile update failed:', error.message);

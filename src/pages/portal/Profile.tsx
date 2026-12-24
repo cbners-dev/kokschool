@@ -4,6 +4,7 @@ import { LogOut, Save, ShieldCheck, UserRound, Image as ImageIcon, AlertCircle, 
 import { CheckCircle } from 'lucide-react';
 import { useAuthStore, DIVISION_LABELS, ROLE_LABELS } from '@/store/useAuthStore';
 import { Panel, fieldClass, Field, Badge } from '@/components/portal/ui';
+import { embeddedTitleOf, normaliseSalutation, SALUTATION_OPTIONS } from '@/lib/names';
 import { motion, AnimatePresence } from 'framer-motion';
 
 async function fileToAvatarDataUrl(file: File): Promise<string> {
@@ -39,6 +40,7 @@ export default function PortalProfile() {
   const { user, updateProfile, logout } = useAuthStore();
   const navigate = useNavigate();
   const [name, setName] = useState(user?.name ?? '');
+  const [salutation, setSalutation] = useState(user?.salutation ?? embeddedTitleOf(user?.name ?? ''));
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export default function PortalProfile() {
       if (signatureFile) {
         signatureUrl = await fileToAvatarDataUrl(signatureFile);
       }
-      await updateProfile({ name: name.trim() || user.name, phone, avatarUrl, signatureUrl });
+      await updateProfile({ name: name.trim() || user.name, salutation: normaliseSalutation(salutation) || undefined, phone, avatarUrl, signatureUrl });
       setSignatureFile(null);
       setAvatarFile(null);
       setSaved(true);
@@ -168,6 +170,19 @@ export default function PortalProfile() {
             <Field label="Full name" required>
               <input value={name} onChange={(e) => setName(e.target.value)} className={fieldClass} />
             </Field>
+            {user.role !== 'STUDENT' && user.role !== 'APPLICANT' && (
+              <Field label="Title" hint="Used with your surname when the portal addresses you, e.g. Mr. Adeyemi.">
+                <select value={salutation} onChange={(e) => setSalutation(e.target.value)} className={fieldClass}>
+                  <option value="">No title</option>
+                  {SALUTATION_OPTIONS.map((option) => (
+                    <option key={option} value={option}>{option}</option>
+                  ))}
+                  {salutation && !(SALUTATION_OPTIONS as readonly string[]).includes(salutation) && (
+                    <option value={salutation}>{salutation}</option>
+                  )}
+                </select>
+              </Field>
+            )}
             <Field label="Email address" hint="Contact the school administrator to change your email address.">
               <input value={user.email} readOnly className={`${fieldClass} bg-slate-50 text-slate-400`} />
             </Field>

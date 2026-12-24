@@ -40,7 +40,7 @@ import { Badge, statusTone } from '@/components/portal/ui';
 import { daysUntil, formatDateTime, ordinal, pointsBalance, quizStatus } from '@/lib/engagement';
 import { canAccessFeature } from '@/lib/access';
 import { cn } from '@/lib/cn';
-import { firstNameOf, honorificOf } from '@/lib/names';
+import { addressedName, firstNameOf } from '@/lib/names';
 import { useActiveDivision, divisionMatches } from '@/lib/division';
 
 export default function PortalDashboard() {
@@ -69,7 +69,7 @@ export default function PortalDashboard() {
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const { division: activeDivision, canSwitch } = useActiveDivision();
 
-  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id, user?.legacyId);
   const myClasses = teacherClassNames(myAssignment);
   const scopedStudents = useMemo(() => {
     if (!user) return [];
@@ -319,8 +319,10 @@ export default function PortalDashboard() {
   const admissionListVisible = canSee('admissions');
 
   const firstName = firstNameOf(user.name);
-  const honorific = honorificOf(user.name);
-  const salutation = isFamily || !honorific ? firstName : `${honorific} ${firstName}`;
+  // Students keep their friendly first-name greeting. Parents and staff are
+  // addressed formally by their profile title and surname (e.g. "Mrs. Adeyemi").
+  const salutation =
+    user.role === 'STUDENT' ? firstName : addressedName(user.name, user.salutation);
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening';
 
   return (

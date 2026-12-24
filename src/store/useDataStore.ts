@@ -336,6 +336,8 @@ export interface PortalPerson {
   role: 'ADMIN' | 'ADMIN_PRIMARY' | 'ADMIN_SECONDARY' | 'REGISTRAR' | 'ACCOUNTANT' | 'LIBRARIAN' | 'TEACHER' | 'PARENT' | 'STUDENT';
   division: DivisionKey | 'ALL';
   title?: string;
+  /** How the person is formally addressed, e.g. "Mr.", "Mrs.", "Dr." */
+  salutation?: string;
   phone?: string;
   linkedStudentIds?: string[];
   active?: boolean;
@@ -2335,20 +2337,20 @@ export const seedPaymentPublicConfig: PaymentPublicConfig = {
 };
 
 export const seedPeople: PortalPerson[] = [
-  { id: 'usr-admin', name: 'Dr. (Mrs.) Elizabeth Ogunleye', email: 'admin@kingofkings.sch.ng', role: 'ADMIN', division: 'ALL', title: 'Proprietress / Administrator', active: true },
-  { id: 'usr-admin-primary', name: 'Mrs. Grace Adeyemi', email: 'primaryadmin@kingofkings.sch.ng', role: 'ADMIN_PRIMARY', division: 'NURSERY_PRIMARY', title: 'Head, Nursery & Primary', active: true },
-  { id: 'usr-admin-secondary', name: 'Mr. Samuel Okonkwo', email: 'secondaryadmin@kingofkings.sch.ng', role: 'ADMIN_SECONDARY', division: 'HIGH_SCHOOL', title: 'Principal, High School', active: true },
-  { id: 'usr-teacher-pri-1', name: 'Mrs. Adaeze Nwosu', email: 'teacher@kingofkings.sch.ng', role: 'TEACHER', division: 'HIGH_SCHOOL', title: 'Class Teacher, JSS 2', active: true },
-  { id: 'usr-teacher-pri-2', name: 'Mrs. Folake Adebayo', email: 'primaryteacher1@kingofkings.sch.ng', role: 'TEACHER', division: 'NURSERY_PRIMARY', title: 'Class Teacher, Primary 3', active: true },
-  { id: 'usr-teacher-pri-3', name: 'Mr. Tunde Bakare', email: 'primaryteacher2@kingofkings.sch.ng', role: 'TEACHER', division: 'NURSERY_PRIMARY', title: 'Class Teacher, Primary 5', active: true },
-  { id: 'usr-teacher-sec-2', name: 'Mr. Emeka Obi', email: 'secondaryteacher2@kingofkings.sch.ng', role: 'TEACHER', division: 'HIGH_SCHOOL', title: 'Subject Teacher', active: true },
-  { id: 'usr-teacher-sec-3', name: 'Ms. Blessing Eze', email: 'secondaryteacher3@kingofkings.sch.ng', role: 'TEACHER', division: 'HIGH_SCHOOL', title: 'Subject Teacher', active: true },
-  { id: 'usr-registrar', name: 'Mr. Tunde Bakare', email: 'registrar@kingofkings.sch.ng', role: 'REGISTRAR', division: 'ALL', title: 'Admissions & Records', active: true },
-  { id: 'usr-accountant', name: 'Mrs. Funke Adebayo', email: 'accountant@kingofkings.sch.ng', role: 'ACCOUNTANT', division: 'ALL', title: 'Bursar / Accounts', active: true },
-  { id: 'usr-accountant-pri', name: 'Mr. Kunle Afolabi', email: 'accountant.primary@kingofkings.sch.ng', role: 'ACCOUNTANT', division: 'NURSERY_PRIMARY', title: 'Bursar, Nursery & Primary', active: true },
-  { id: 'usr-accountant-sec', name: 'Mrs. Ngozi Emenike', email: 'accountant.secondary@kingofkings.sch.ng', role: 'ACCOUNTANT', division: 'HIGH_SCHOOL', title: 'Bursar, High School', active: true },
-  { id: 'usr-librarian', name: 'Mrs. Bisi Olatunji', email: 'librarian@kingofkings.sch.ng', role: 'LIBRARIAN', division: 'ALL', title: 'Librarian', active: true },
-  { id: 'usr-parent', name: 'Mrs. Folake Adeyemi', email: 'parent@kingofkings.sch.ng', role: 'PARENT', division: 'ALL', title: 'Parent / Guardian', linkedStudentIds: ['kok-1002', 'kok-1008'], active: true },
+  { id: 'usr-admin', name: 'Dr. (Mrs.) Elizabeth Ogunleye', email: 'admin@kingofkings.sch.ng', role: 'ADMIN', division: 'ALL', title: 'Proprietress / Administrator', salutation: 'Dr. (Mrs.)', active: true },
+  { id: 'usr-admin-primary', name: 'Mrs. Grace Adeyemi', email: 'primaryadmin@kingofkings.sch.ng', role: 'ADMIN_PRIMARY', division: 'NURSERY_PRIMARY', title: 'Head, Nursery & Primary', salutation: 'Mrs.', active: true },
+  { id: 'usr-admin-secondary', name: 'Mr. Samuel Okonkwo', email: 'secondaryadmin@kingofkings.sch.ng', role: 'ADMIN_SECONDARY', division: 'HIGH_SCHOOL', title: 'Principal, High School', salutation: 'Mr.', active: true },
+  { id: 'usr-teacher-pri-1', name: 'Mrs. Adaeze Nwosu', email: 'teacher@kingofkings.sch.ng', role: 'TEACHER', division: 'HIGH_SCHOOL', title: 'Class Teacher, JSS 2', salutation: 'Mrs.', active: true },
+  { id: 'usr-teacher-pri-2', name: 'Mrs. Folake Adebayo', email: 'primaryteacher1@kingofkings.sch.ng', role: 'TEACHER', division: 'NURSERY_PRIMARY', title: 'Class Teacher, Primary 3', salutation: 'Mrs.', active: true },
+  { id: 'usr-teacher-pri-3', name: 'Mr. Tunde Bakare', email: 'primaryteacher2@kingofkings.sch.ng', role: 'TEACHER', division: 'NURSERY_PRIMARY', title: 'Class Teacher, Primary 5', salutation: 'Mr.', active: true },
+  { id: 'usr-teacher-sec-2', name: 'Mr. Emeka Obi', email: 'secondaryteacher2@kingofkings.sch.ng', role: 'TEACHER', division: 'HIGH_SCHOOL', title: 'Subject Teacher', salutation: 'Mr.', active: true },
+  { id: 'usr-teacher-sec-3', name: 'Ms. Blessing Eze', email: 'secondaryteacher3@kingofkings.sch.ng', role: 'TEACHER', division: 'HIGH_SCHOOL', title: 'Subject Teacher', salutation: 'Ms.', active: true },
+  { id: 'usr-registrar', name: 'Mr. Tunde Bakare', email: 'registrar@kingofkings.sch.ng', role: 'REGISTRAR', division: 'ALL', title: 'Admissions & Records', salutation: 'Mr.', active: true },
+  { id: 'usr-accountant', name: 'Mrs. Funke Adebayo', email: 'accountant@kingofkings.sch.ng', role: 'ACCOUNTANT', division: 'ALL', title: 'Bursar / Accounts', salutation: 'Mrs.', active: true },
+  { id: 'usr-accountant-pri', name: 'Mr. Kunle Afolabi', email: 'accountant.primary@kingofkings.sch.ng', role: 'ACCOUNTANT', division: 'NURSERY_PRIMARY', title: 'Bursar, Nursery & Primary', salutation: 'Mr.', active: true },
+  { id: 'usr-accountant-sec', name: 'Mrs. Ngozi Emenike', email: 'accountant.secondary@kingofkings.sch.ng', role: 'ACCOUNTANT', division: 'HIGH_SCHOOL', title: 'Bursar, High School', salutation: 'Mrs.', active: true },
+  { id: 'usr-librarian', name: 'Mrs. Bisi Olatunji', email: 'librarian@kingofkings.sch.ng', role: 'LIBRARIAN', division: 'ALL', title: 'Librarian', salutation: 'Mrs.', active: true },
+  { id: 'usr-parent', name: 'Mrs. Folake Adeyemi', email: 'parent@kingofkings.sch.ng', role: 'PARENT', division: 'ALL', title: 'Parent / Guardian', salutation: 'Mrs.', linkedStudentIds: ['kok-1002', 'kok-1008'], active: true },
   { id: 'usr-student', name: 'Chiamaka Adeyemi', email: 'student@kingofkings.sch.ng', role: 'STUDENT', division: 'HIGH_SCHOOL', title: 'Student, SSS 2', linkedStudentIds: ['kok-1002'], active: true },
 ];
 const seedTeacherAssignments: TeacherAssignment[] = [
@@ -2403,7 +2405,7 @@ export const useDataStore = create<DataState>()(
       people: JSON.parse(JSON.stringify(seedPeople)) as PortalPerson[],
       paymentPublicConfig: seedPaymentPublicConfig,
       staffSignatures: {},
-      setStaffSignature: (_userId: string, _signatureUrl: string | undefined) => {},
+      setStaffSignature: () => {},
       setTeacherAssignments: (items) => set({ teacherAssignments: items }),
       upsertTeacherAssignment: (item) =>
         set({
@@ -2963,9 +2965,15 @@ export function resultAccessGate(
   };
 }
 
-export function getTeacherAssignment(assignments: TeacherAssignment[], userId: string | undefined) {
-  if (!userId) return undefined;
-  return assignments.find((a) => a.userId === userId);
+export function getTeacherAssignment(
+  assignments: TeacherAssignment[],
+  userId: string | undefined,
+  legacyId?: string,
+) {
+  if (!userId && !legacyId) return undefined;
+  return assignments.find(
+    (a) => a.userId === userId || (Boolean(legacyId) && a.userId === legacyId),
+  );
 }
 
 export function teacherClassNames(assignment: TeacherAssignment | undefined): string[] {

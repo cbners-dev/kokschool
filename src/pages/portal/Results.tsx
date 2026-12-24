@@ -28,7 +28,7 @@ export default function PortalResults() {
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const canEditResults = canManage(user?.role, 'results');
-  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id);
+  const myAssignment = getTeacherAssignment(teacherAssignments, user?.id, user?.legacyId);
   const myClasses = teacherClassNames(myAssignment);
   const mySubjects = teacherSubjects(myAssignment);
 
