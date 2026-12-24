@@ -1,5 +1,6 @@
-import { SEED_COLLECTIONS, SEED_SETTINGS, useDataStore } from '@/store/useDataStore';
+import { SEED_COLLECTIONS, SEED_SETTINGS, useDataStore, type Student } from '@/store/useDataStore';
 import { supabase } from '@/lib/supabase';
+import { normaliseClassName } from '@/lib/classes';
 
 /**
  * Two-way bridge between the Zustand data store and Supabase.
@@ -29,6 +30,26 @@ type Row = {
 type Item = Record<string, unknown> & { id: string };
 
 type DataState = ReturnType<typeof useDataStore.getState>;
+
+/* --------------------------- save feedback bus ---------------------------- */
+
+export type SyncStatus = 'saving' | 'saved' | 'error';
+
+export interface SyncEventDetail {
+  status: SyncStatus;
+  message?: string;
+  count?: number;
+}
+
+/** Window event fired whenever a write to Supabase starts, succeeds or fails.
+ *  The global `<SaveToast />` listens to this so every save anywhere in the
+ *  portal gets the same animated feedback. */
+export const SYNC_EVENT = 'kok:sync-status';
+
+function emitSync(detail: SyncEventDetail) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<SyncEventDetail>(SYNC_EVENT, { detail }));
+}
 
 const clone = <T>(value: T): T =>
   typeof structuredClone === 'function' ? structuredClone(value) : (JSON.parse(JSON.stringify(value)) as T);
@@ -104,6 +125,48 @@ function orderByLocal(collection: string, local: Item[], incoming: Item[]): Item
     .map(({ item }) => item);
 }
 
+function normaliseClassReferences(item: Item): Item {
+  let next: Item | null = null;
+  if (typeof item.className === 'string') {
+    const className = normaliseClassName(item.className);
+    if (className !== item.className) next = { ...item, className };
+  }
+  for (const key of ['classes', 'classNames']) {
+    const list = item[key];
+    if (!Array.isArray(list)) continue;
+    let changed = false;
+    const normalised = list.map((value) => {
+      if (typeof value !== 'string') return value;
+      const mapped = normaliseClassName(value);
+      if (mapped !== value) changed = true;
+      return mapped;
+    });
+    if (changed) next = { ...(next ?? item), [key]: normalised };
+  }
+  return next ?? item;
+}
+
+function reconcileStudentFees(students: Item[], payments: Item[]): Item[] {
+  const totals = new Map<string, number>();
+  for (const p of payments) {
+    const sid = typeof p.studentId === 'string' ? p.studentId : '';
+    const amount = typeof p.amount === 'number' ? p.amount : Number(p.amount ?? 0);
+    if (!sid || !Number.isFinite(amount)) continue;
+    totals.set(sid, (totals.get(sid) ?? 0) + amount);
+  }
+  return students.map((s) => {
+    const sid = typeof s.id === 'string' ? s.id : '';
+    const summed = totals.get(sid);
+    if (summed === undefined) return s;
+    // Never lower a stored total: some students carry an opening balance that
+    // is not backed by individual payment rows. Payments only raise it.
+    const current = typeof s.feesPaid === 'number' ? s.feesPaid : 0;
+    const nextPaid = Math.max(current, summed);
+    if (nextPaid === current) return s;
+    return { ...s, feesPaid: nextPaid };
+  });
+}
+
 function applyRows(rows: Row[]) {
   const byCollection = new Map<string, Item[]>();
   const settings = new Map<string, unknown>();
@@ -123,12 +186,20 @@ function applyRows(rows: Row[]) {
 
   for (const key of COLLECTION_KEYS) {
     const local = state[key] as unknown as Item[];
-    patch[key] = orderByLocal(key, local, byCollection.get(key) ?? []);
+    patch[key] = orderByLocal(key, local, byCollection.get(key) ?? []).map(normaliseClassReferences);
   }
+
+  // Reconcile student feesPaid from the payment ledger so totals always add up.
+  if (Array.isArray(patch.students) && Array.isArray(patch.payments)) {
+    patch.students = reconcileStudentFees(patch.students as Item[], patch.payments as Item[]);
+  }
+
   if (settings.has('pointsConfig')) patch.pointsConfig = settings.get('pointsConfig');
+  if (settings.has('platformSettings')) patch.platformSettings = settings.get('platformSettings');
   if (settings.has('engagementSettings')) patch.engagementSettings = settings.get('engagementSettings');
   if (settings.has('paymentPublicConfig')) patch.paymentPublicConfig = settings.get('paymentPublicConfig');
   if (settings.has('teacherAssignments')) patch.teacherAssignments = settings.get('teacherAssignments');
+  if (settings.has('people')) patch.people = settings.get('people');
 
   suppress = true;
   useDataStore.setState(patch as unknown as Partial<DataState>);
@@ -174,6 +245,16 @@ async function hydrate(userId?: string): Promise<void> {
     try {
       await ensureSeeded();
       const rows = await fetchRows();
+      if (rows.length === 0) {
+        // Never wipe the portal with an empty dataset when the cloud database
+        // is still empty (for example after a failed seed call): keep the
+        // bundled data on screen until seeding succeeds.
+        const { data: stillEmpty, error: emptyError } = await supabase.rpc('documents_is_empty');
+        if (!emptyError && stillEmpty === true) {
+          console.warn('[sync] database is still empty; keeping local data');
+          return;
+        }
+      }
       applyRows(rows);
       bootedForUser = userId ?? null;
     } catch (error) {
@@ -206,6 +287,7 @@ export function resetDataToSeed() {
   const patch: Record<string, unknown> = {};
   for (const key of COLLECTION_KEYS) patch[key] = clone(SEED_COLLECTIONS[key]);
   patch.pointsConfig = clone(SEED_SETTINGS.pointsConfig);
+  patch.platformSettings = clone(SEED_SETTINGS.platformSettings);
   patch.engagementSettings = clone(SEED_SETTINGS.engagementSettings);
   patch.paymentPublicConfig = clone(SEED_SETTINGS.paymentPublicConfig);
   patch.teacherAssignments = clone(SEED_SETTINGS.teacherAssignments);
@@ -236,6 +318,7 @@ function enqueue(row: Row) {
   const key = `${row.collection}:${row.record_id}`;
   pendingUpserts.set(key, row);
   pendingDeletes.get(row.collection)?.delete(row.record_id);
+  emitSync({ status: 'saving' });
   schedule();
 }
 
@@ -244,6 +327,7 @@ function enqueueDelete(collection: string, id: string) {
   const set = pendingDeletes.get(collection) ?? new Set<string>();
   set.add(id);
   pendingDeletes.set(collection, set);
+  emitSync({ status: 'saving' });
   schedule();
 }
 
@@ -281,6 +365,7 @@ async function flushQueues() {
         .upsert(upserts, { onConflict: 'collection,record_id' });
       if (error) throw error;
     }
+    emitSync({ status: 'saved', count: upserts.length + deletes.reduce((n, [, ids]) => n + ids.length, 0) });
   } catch (error) {
     console.warn('[sync] write failed, will retry:', error);
     for (const row of upserts) pendingUpserts.set(`${row.collection}:${row.record_id}`, row);
@@ -289,10 +374,33 @@ async function flushQueues() {
       for (const id of ids) set.add(id);
       pendingDeletes.set(collection, set);
     }
+    emitSync({
+      status: 'error',
+      message: 'Changes could not be saved. We will retry automatically.',
+    });
     setTimeout(schedule, 15_000);
   } finally {
     flushing = false;
   }
+}
+
+/** Push every queued change to Supabase immediately and resolve once the
+ *  write queue is empty. Pages use this after a button click so their spinner
+ *  stays visible until the change is genuinely persisted. */
+export async function flushDataNow(): Promise<boolean> {
+  if (!supabase) return true;
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  await flushQueues();
+  // A flush may already have been in flight when we called it.
+  let guard = 0;
+  while (flushing && guard < 200) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    guard += 1;
+  }
+  return pendingUpserts.size === 0 && pendingDeletes.size === 0;
 }
 
 function handleChange(state: DataState, prev: DataState) {
@@ -324,6 +432,9 @@ function handleChange(state: DataState, prev: DataState) {
 
   if (mode === 'auth') {
     if (state.pointsConfig !== prev.pointsConfig) enqueue(settingsRow('pointsConfig', state.pointsConfig));
+    if (state.platformSettings !== prev.platformSettings) {
+      enqueue(settingsRow('platformSettings', state.platformSettings));
+    }
     if (state.engagementSettings !== prev.engagementSettings) {
       enqueue(settingsRow('engagementSettings', state.engagementSettings));
     }
@@ -332,6 +443,9 @@ function handleChange(state: DataState, prev: DataState) {
     }
     if (state.teacherAssignments !== prev.teacherAssignments) {
       enqueue(settingsRow('teacherAssignments', state.teacherAssignments));
+    }
+    if (state.people !== prev.people) {
+      enqueue(settingsRow('people', state.people));
     }
   }
 }
@@ -351,4 +465,25 @@ export function startSyncWatcher() {
 export function setSyncMode(next: 'anon' | 'auth') {
   mode = next;
   if (next === 'anon') clearPending();
+}
+
+/**
+ * Replace student records with rows already written by a trusted server-side
+ * RPC/action, without queueing a duplicate client upsert. Used by the
+ * promotion engine, which validates and writes the progression atomically.
+ */
+export function applyServerStudentUpdates(updated: Array<{ id: string; data: Student }>) {
+  if (updated.length === 0) return;
+  const byId = new Map(updated.map((row) => [row.id, row.data]));
+  suppress = true;
+  try {
+    useDataStore.setState((state) => ({
+      students: state.students.map((student) => {
+        const next = byId.get(student.id);
+        return next ? { ...student, ...next } : student;
+      }),
+    }));
+  } finally {
+    suppress = false;
+  }
 }

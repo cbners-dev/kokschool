@@ -104,54 +104,58 @@ export function buildNotifications(input: NotificationInput): NotificationItem[]
   const push = (item: NotificationItem) => items.push(item);
 
   if (isFamily) {
-    for (const assignment of input.assignments) {
-      if (!classes.has(assignment.className) || !divisionVisible(assignment.division)) continue;
-      if (!isRecent(assignment.publishedAt, now)) continue;
-      const classStudents = familyStudents.filter((student) => student.className === assignment.className);
-      const allSubmitted =
-        classStudents.length > 0 &&
-        classStudents.every((student) =>
-          input.submissions.some(
-            (submission) => submission.assignmentId === assignment.id && submission.studentId === student.id,
-          ),
-        );
-      if (allSubmitted) continue;
-      const due = new Date(assignment.dueDate).getTime();
-      const overdue = Number.isFinite(due) && due < now;
-      push({
-        id: `assignment:${assignment.id}`,
-        category: 'assignment',
-        title: `New ${assignment.subject} assignment`,
-        body: `${assignment.title} · ${overdue ? 'overdue' : `due ${formatDate(assignment.dueDate)}`}`,
-        href: '/portal/assignments',
-        at: assignment.publishedAt,
-        tone: overdue ? 'red' : 'gold',
-      });
-    }
+    // Learning alerts belong to students; parents are notified about results
+    // and announcements and monitor learning through the progress tracker.
+    if (input.role === 'STUDENT') {
+      for (const assignment of input.assignments) {
+        if (!classes.has(assignment.className) || !divisionVisible(assignment.division)) continue;
+        if (!isRecent(assignment.publishedAt, now)) continue;
+        const classStudents = familyStudents.filter((student) => student.className === assignment.className);
+        const allSubmitted =
+          classStudents.length > 0 &&
+          classStudents.every((student) =>
+            input.submissions.some(
+              (submission) => submission.assignmentId === assignment.id && submission.studentId === student.id,
+            ),
+          );
+        if (allSubmitted) continue;
+        const due = new Date(assignment.dueDate).getTime();
+        const overdue = Number.isFinite(due) && due < now;
+        push({
+          id: `assignment:${assignment.id}`,
+          category: 'assignment',
+          title: `New ${assignment.subject} assignment`,
+          body: `${assignment.title} · ${overdue ? 'overdue' : `due ${formatDate(assignment.dueDate)}`}`,
+          href: '/portal/assignments',
+          at: assignment.publishedAt,
+          tone: overdue ? 'red' : 'gold',
+        });
+      }
 
-    for (const quiz of input.quizzes) {
-      if (!quiz.published || !classes.has(quiz.className) || !divisionVisible(quiz.division)) continue;
-      const status = quizStatus(quiz, now);
-      if (status === 'closed') continue;
-      const classStudents = familyStudents.filter((student) => student.className === quiz.className);
-      const allAttempted =
-        classStudents.length > 0 &&
-        classStudents.every((student) =>
-          input.quizAttempts.some((attempt) => attempt.quizId === quiz.id && attempt.studentId === student.id),
-        );
-      if (allAttempted) continue;
-      push({
-        id: `quiz:${quiz.id}`,
-        category: 'quiz',
-        title: status === 'open' ? `Quiz open now: ${quiz.title}` : `Quiz upcoming: ${quiz.title}`,
-        body:
-          status === 'open'
-            ? `Closes ${formatDateTime(quiz.closesAt)} · ${quiz.durationMinutes} minutes`
-            : `Opens ${formatDateTime(quiz.opensAt)} · ${quiz.durationMinutes} minutes`,
-        href: '/portal/quiz',
-        at: quiz.opensAt,
-        tone: status === 'open' ? 'emerald' : 'sky',
-      });
+      for (const quiz of input.quizzes) {
+        if (!quiz.published || !classes.has(quiz.className) || !divisionVisible(quiz.division)) continue;
+        const status = quizStatus(quiz, now);
+        if (status === 'closed') continue;
+        const classStudents = familyStudents.filter((student) => student.className === quiz.className);
+        const allAttempted =
+          classStudents.length > 0 &&
+          classStudents.every((student) =>
+            input.quizAttempts.some((attempt) => attempt.quizId === quiz.id && attempt.studentId === student.id),
+          );
+        if (allAttempted) continue;
+        push({
+          id: `quiz:${quiz.id}`,
+          category: 'quiz',
+          title: status === 'open' ? `Quiz open now: ${quiz.title}` : `Quiz upcoming: ${quiz.title}`,
+          body:
+            status === 'open'
+              ? `Closes ${formatDateTime(quiz.closesAt)} · ${quiz.durationMinutes} minutes`
+              : `Opens ${formatDateTime(quiz.opensAt)} · ${quiz.durationMinutes} minutes`,
+          href: '/portal/quiz',
+          at: quiz.opensAt,
+          tone: status === 'open' ? 'emerald' : 'sky',
+        });
+      }
     }
 
     if (typeof input.currentSession === 'string' && typeof input.currentTerm === 'string') {

@@ -10,7 +10,6 @@ import { useSiteContentStore } from '@/store/useSiteContentStore';
 const primaryLinks = [
   { label: 'Home', href: '/' },
   { label: 'About', href: '/about' },
-  { label: 'Admissions', href: '/admissions' },
   { label: 'School Life', href: '/gallery' },
   { label: 'News & Events', href: '/news' },
   { label: 'Contact', href: '/contact' },

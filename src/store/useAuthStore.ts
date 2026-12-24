@@ -3,12 +3,15 @@ import { persist } from 'zustand/middleware';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { bootstrapData, resetDataToSeed, setSyncMode } from '@/lib/dataSync';
+import { bootstrapPlatform, disablePlatformSync } from '@/lib/platformSync';
+import { bootstrapEntitlements, resetEntitlements } from '@/lib/entitlementSync';
 
 export type Role =
   | 'SUPER_ADMIN'
   | 'ADMIN'
   | 'ADMIN_PRIMARY'
   | 'ADMIN_SECONDARY'
+  | 'SOFTWARE_OWNER'
   | 'REGISTRAR'
   | 'TEACHER'
   | 'STUDENT'
@@ -42,6 +45,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: 'School Administrator',
   ADMIN_PRIMARY: 'Primary School Admin',
   ADMIN_SECONDARY: 'Secondary School Admin',
+  SOFTWARE_OWNER: 'Software Owner',
   REGISTRAR: 'Registrar',
   TEACHER: 'Teacher',
   STUDENT: 'Student',
@@ -278,6 +282,50 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
       phone: '+234 803 000 0007',
     },
   },
+  {
+    email: 'primarystudent@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-primary-student',
+      name: 'Khalid Ibrahim',
+      email: 'primarystudent@kingofkings.sch.ng',
+      role: 'STUDENT',
+      roleLabel: ROLE_LABELS.STUDENT,
+      division: 'NURSERY_PRIMARY',
+      title: 'Primary 4 Student',
+      linkedStudentIds: ['kok-1008'],
+      phone: '+234 803 000 0010',
+    },
+  },
+  {
+    email: 'secondarystudent@kingofkings.sch.ng',
+    password: 'kok1234',
+    user: {
+      id: 'usr-secondary-student',
+      name: 'Chidera Ibrahim',
+      email: 'secondarystudent@kingofkings.sch.ng',
+      role: 'STUDENT',
+      roleLabel: ROLE_LABELS.STUDENT,
+      division: 'HIGH_SCHOOL',
+      title: 'SSS 2 Student',
+      linkedStudentIds: ['kok-1002'],
+      phone: '+234 803 000 0011',
+    },
+  },
+  {
+    email: 'owner@kingofkings.software',
+    password: 'kok1234',
+    user: {
+      id: 'usr-owner',
+      name: 'Software Platform Owner',
+      email: 'owner@kingofkings.software',
+      role: 'SOFTWARE_OWNER',
+      roleLabel: ROLE_LABELS.SOFTWARE_OWNER,
+      division: 'ALL',
+      title: 'Platform Owner',
+      phone: '+234 803 000 0001',
+    },
+  },
 ];
 
 interface AuthState {
@@ -383,6 +431,11 @@ function isOffline(error: { message?: string; status?: number } | null): boolean
 function startSync(userId: string) {
   setSyncMode('auth');
   void bootstrapData(userId);
+  // Platform tables are owner-only; this resolves to a no-op for every other
+  // role and for offline/demo sign-ins.
+  void bootstrapPlatform();
+  // Resolve the school's plan + feature overrides for portal gating.
+  void bootstrapEntitlements();
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -406,15 +459,22 @@ export const useAuthStore = create<AuthState>()(
               return { success: true };
             }
           }
+          // A real credential rejection must stay a rejection. Silently
+          // falling back to the local demo account used to hide bad passwords
+          // and send owners/staff into offline mode where their edits (such as
+          // school Paystack keys) never reached Supabase.
           if (error && !isOffline(error)) {
             return { success: false, error: errorMessage(error) };
           }
+          // Only a genuine network/offline failure may continue to demo mode.
           console.warn('[auth] Supabase unavailable, using offline demo mode:', error?.message);
         }
 
         if (demo) {
           set({ user: demo.user, isAuthenticated: true });
           setSyncMode('anon');
+          disablePlatformSync();
+          void bootstrapEntitlements();
           return { success: true };
         }
 
@@ -426,6 +486,8 @@ export const useAuthStore = create<AuthState>()(
       logout: () => {
         set({ user: null, isAuthenticated: false });
         setSyncMode('anon');
+        disablePlatformSync();
+        resetEntitlements();
         resetDataToSeed();
         if (supabase) void supabase.auth.signOut();
       },
@@ -469,6 +531,7 @@ export async function bootstrapAuthSession(): Promise<void> {
       if (event === 'SIGNED_OUT') {
         useAuthStore.setState({ user: null, isAuthenticated: false });
         setSyncMode('anon');
+        resetEntitlements();
         resetDataToSeed();
       }
     });
@@ -486,6 +549,8 @@ export async function bootstrapAuthSession(): Promise<void> {
       useAuthStore.setState({ user: null, isAuthenticated: false });
     }
     setSyncMode('anon');
+    disablePlatformSync();
+    resetEntitlements();
     resetDataToSeed();
     return;
   }

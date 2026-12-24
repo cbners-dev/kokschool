@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+﻿import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
 import { Reveal } from '@/components/ui/Reveal';
@@ -22,7 +22,7 @@ export default function FacilitiesPage() {
         </Link>
       </PageHero>
 
-      <section className="py-14 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <SectionHeading
@@ -32,7 +32,7 @@ export default function FacilitiesPage() {
             />
           </Reveal>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {facilities.map((f, i) => (
               <Reveal key={f.title} delay={i * 0.04}>
                 <div className="card h-full p-6 transition-all hover:-translate-y-1 hover:shadow-lg">
@@ -48,7 +48,7 @@ export default function FacilitiesPage() {
         </div>
       </section>
 
-      <section className="bg-brand-ink py-14 text-white sm:py-20">
+      <section className="bg-brand-ink py-10 text-white sm:py-14">
         <div className="container-site grid gap-8 lg:grid-cols-2 lg:items-center">
           <Reveal>
             <SectionHeading
@@ -76,7 +76,7 @@ export default function FacilitiesPage() {
         </div>
       </section>
 
-      <section className="py-16 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <div className="relative overflow-hidden rounded-[2rem] bg-brand-cream px-6 py-12 text-center sm:px-12">

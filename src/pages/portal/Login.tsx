@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
-import { useAuthStore, DEMO_ACCOUNTS, ROLE_LABELS } from '@/store/useAuthStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { fieldClass } from '@/components/portal/ui';
 
 export default function PortalLogin() {
@@ -31,12 +31,6 @@ export default function PortalLogin() {
       return;
     }
     navigate('/portal', { replace: true });
-  };
-
-  const quickFill = (accountEmail: string, accountPassword: string) => {
-    setEmail(accountEmail);
-    setPassword(accountPassword);
-    setError('');
   };
 
   return (
@@ -95,14 +89,14 @@ export default function PortalLogin() {
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <ThemeToggle />
-            <Link
-              to="/"
+            <a
+              href="/"
               className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-500 hover:text-brand-red"
             >
               <span className="hidden sm:inline">Back to website</span>
               <span className="sm:hidden">Website</span>
               <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            </a>
           </div>
         </div>
 
@@ -164,38 +158,11 @@ export default function PortalLogin() {
               </button>
             </form>
 
-            <div className="mt-6">
-              <div className="flex items-center gap-3">
-                <span className="h-px flex-1 bg-black/5" />
-                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                  Demo access
-                </span>
-                <span className="h-px flex-1 bg-black/5" />
-              </div>
-              <p className="mt-3 text-center text-[11px] leading-5 text-slate-400">
-                Password for every demo account is <strong className="font-mono text-slate-600">kok1234</strong>. Click
-                a role to fill the form.
-              </p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {DEMO_ACCOUNTS.map((account) => (
-                  <button
-                    key={account.user.id}
-                    type="button"
-                    onClick={() => quickFill(account.email, account.password)}
-                    className="rounded-xl border border-black/10 bg-white px-3 py-2.5 text-left transition-colors hover:border-brand-red/40 hover:bg-brand-cream/50"
-                  >
-                    <span className="block text-[11px] font-bold text-brand-ink">{ROLE_LABELS[account.user.role]}</span>
-                    <span className="mt-0.5 block truncate text-[10px] text-slate-400">{account.email}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <p className="mt-6 text-center text-[11px] leading-5 text-slate-400">
               Are you a prospective parent?{' '}
-              <Link to="/admissions#apply" className="font-semibold text-brand-red hover:underline">
+              <a href="/admissions#apply" className="font-semibold text-brand-red hover:underline">
                 Apply for admission
-              </Link>
+              </a>
             </p>
           </div>
         </div>

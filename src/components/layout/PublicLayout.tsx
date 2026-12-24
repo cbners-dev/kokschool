@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { SiteHeader } from './SiteHeader';
 import { SiteFooter } from './SiteFooter';
+import { BackToTop } from '@/components/ui/BackToTop';
 import { RouteFallback } from '@/components/ui/RouteFallback';
 
 const titles: Record<string, string> = {
@@ -39,6 +40,7 @@ export function PublicLayout() {
         </Suspense>
       </main>
       <SiteFooter />
+      <BackToTop />
     </div>
   );
 }

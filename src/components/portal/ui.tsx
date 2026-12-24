@@ -82,14 +82,14 @@ export function StatCard({
           ? 'bg-emerald-50 text-emerald-600'
           : 'bg-brand-gold/20 text-brand-gold-dark';
   return (
-    <div className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
+    <div className="rounded-xl border border-black/5 bg-white p-2.5 shadow-sm sm:rounded-2xl sm:p-5">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-          <p className="mt-2 font-display text-2xl font-bold text-brand-ink">{value}</p>
-          {hint && <p className="mt-1 text-[11px] text-slate-400">{hint}</p>}
+        <div className="min-w-0">
+          <p className="truncate text-[9px] font-bold uppercase tracking-wide text-slate-400 sm:text-[11px] sm:tracking-[0.14em]">{label}</p>
+          <p className="mt-0.5 truncate font-display text-[15px] font-bold leading-tight text-brand-ink sm:mt-2 sm:text-2xl">{value}</p>
+          {hint && <p className="mt-1 hidden text-[11px] text-slate-400 sm:block">{hint}</p>}
         </div>
-        <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', toneClass)}>
+        <span className={cn('hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:flex', toneClass)}>
           <Icon name={icon} className="h-5 w-5" />
         </span>
       </div>

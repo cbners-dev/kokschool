@@ -2,15 +2,19 @@ import { Suspense, useEffect, useRef, useState, type Dispatch, type SetStateActi
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award,
+  BarChart3,
   BookOpen,
   BookOpenCheck,
   Bot,
+  Building2,
   CalendarCheck2,
   CalendarDays,
   Church,
+  ClipboardCheck,
   ClipboardList,
   FileBarChart2,
   Globe,
+  IdCard,
   LayoutDashboard,
   LibraryBig,
   ListChecks,
@@ -18,7 +22,9 @@ import {
   Megaphone,
   Menu,
   MessageSquare,
+  ScrollText,
   Settings,
+  ShieldCheck,
   Swords,
   Tags,
   Timer,
@@ -37,6 +43,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { NotificationBell } from '@/components/portal/NotificationBell';
+import { SaveToast } from '@/components/portal/SaveToast';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { cn } from '@/lib/cn';
 import { buildNotifications, type NotificationItem } from '@/lib/notifications';
@@ -46,6 +53,7 @@ import { currentSession, currentTerm, useDataStore } from '@/store/useDataStore'
 import { canAccessFeature, type Feature } from '@/lib/access';
 import { useActiveDivision } from '@/lib/division';
 import { DivisionSwitch } from '@/components/portal/DivisionSwitch';
+import { useEntitlementStore } from '@/store/useEntitlementStore';
 
 interface NavItem {
   label: string;
@@ -62,10 +70,14 @@ interface NavGroup {
 
 const dashboard: NavItem = { label: 'Dashboard', to: '/portal', icon: LayoutDashboard, feature: 'dashboard', end: true };
 const admissions: NavItem = { label: 'Admissions', to: '/portal/admissions', icon: ClipboardList, feature: 'admissions' };
-const students: NavItem = { label: 'Students', to: '/portal/students', icon: Users, feature: 'students' };
+const students: NavItem = { label: 'My Students', to: '/portal/students', icon: Users, feature: 'students' };
 const fees: NavItem = { label: 'Fees & Payments', to: '/portal/fees', icon: Wallet, feature: 'fees' };
+const paymentApprovals: NavItem = { label: 'Payment Approvals', to: '/portal/payment-approvals', icon: ClipboardCheck, feature: 'fee-approvals' };
 const feeCategories: NavItem = { label: 'Fee Categories', to: '/portal/fee-categories', icon: Tags, feature: 'fee-categories' };
+const feeAnalytics: NavItem = { label: 'Fee Analytics', to: '/portal/fee-analytics', icon: BarChart3, feature: 'fee-analytics' };
+const idCards: NavItem = { label: 'ID Cards', to: '/portal/id-cards', icon: IdCard, feature: 'id-cards' };
 const paymentSettings: NavItem = { label: 'Payment Settings', to: '/portal/payment-settings', icon: CreditCard, feature: 'payment-settings' };
+const subscription: NavItem = { label: 'Subscription', to: '/portal/subscription', icon: CreditCard, feature: 'subscription' };
 const library: NavItem = { label: 'Digital Library', to: '/portal/library', icon: LibraryBig, feature: 'library' };
 const results: NavItem = { label: 'Results', to: '/portal/results', icon: FileBarChart2, feature: 'results' };
 const attendance: NavItem = { label: 'Attendance', to: '/portal/attendance', icon: CalendarCheck2, feature: 'attendance' };
@@ -84,10 +96,22 @@ const tutor: NavItem = { label: 'AI Tutor', to: '/portal/tutor', icon: Bot, feat
 const competitions: NavItem = { label: 'Competitions', to: '/portal/competitions', icon: Swords, feature: 'competitions' };
 const kingdom: NavItem = { label: 'Kingdom Builders', to: '/portal/kingdom-builders', icon: Church, feature: 'kingdom' };
 const progress: NavItem = { label: 'Progress Tracker', to: '/portal/progress', icon: TrendingUp, feature: 'progress' };
+const academics: NavItem = { label: 'Academics', to: '/portal/academic-settings', icon: BookOpen, feature: 'academics' };
+
+/* Software owner console — platform controls live outside the school menus. */
+const platformOverview: NavItem = { label: 'Platform Overview', to: '/portal', icon: LayoutDashboard, feature: 'platform', end: true };
+const platformSchools: NavItem = { label: 'Schools Management', to: '/portal/platform/schools', icon: Building2, feature: 'platform' };
+const platformFeatures: NavItem = { label: 'Feature Access', to: '/portal/platform/features', icon: ShieldCheck, feature: 'platform' };
+const platformSubscriptions: NavItem = { label: 'Subscriptions', to: '/portal/platform/subscriptions', icon: Wallet, feature: 'platform' };
+const platformPaystack: NavItem = { label: 'Paystack Setup', to: '/portal/platform/paystack', icon: CreditCard, feature: 'platform' };
+const platformAudit: NavItem = { label: 'Audit Logs', to: '/portal/platform/audit', icon: ScrollText, feature: 'platform' };
+const platformSettings: NavItem = { label: 'Platform Settings', to: '/portal/platform/settings', icon: Settings, feature: 'platform' };
 
 const MOBILE_SHORT_LABELS: Record<string, string> = {
   Dashboard: 'Home',
   'Fees & Payments': 'Fees',
+  'Payment Approvals': 'Approvals',
+  'ID Cards': 'ID Cards',
   'Points & Rewards': 'Rewards',
   'Progress Tracker': 'Progress',
   'Weekly Quiz': 'Quiz',
@@ -103,6 +127,8 @@ const shortLabel = (label: string) => MOBILE_SHORT_LABELS[label] ?? label;
 /** Four primary destinations per role, shown in the mobile bottom tab bar. */
 function mobileTabsFor(role: Role): NavItem[] {
   switch (role) {
+    case 'SOFTWARE_OWNER':
+      return [platformOverview, platformSchools, platformFeatures, platformSubscriptions];
     case 'SUPER_ADMIN':
     case 'ADMIN':
     case 'ADMIN_PRIMARY':
@@ -117,6 +143,7 @@ function mobileTabsFor(role: Role): NavItem[] {
     case 'TEACHER':
       return [dashboard, assignments, quizzes, students];
     case 'PARENT':
+      return [dashboard, progress, results, fees];
     case 'STUDENT':
       return [dashboard, assignments, quizzes, progress];
     default:
@@ -126,23 +153,31 @@ function mobileTabsFor(role: Role): NavItem[] {
 
 function rawNavFor(role: Role): NavGroup[] {
   switch (role) {
+    case 'SOFTWARE_OWNER':
+      return [
+        { label: 'Overview', items: [platformOverview] },
+        { label: 'Schools', items: [platformSchools, platformFeatures, platformSubscriptions] },
+        { label: 'Billing', items: [platformPaystack] },
+        { label: 'Governance', items: [platformAudit, platformSettings] },
+        { label: 'Account', items: [profile] },
+      ];
     case 'SUPER_ADMIN':
     case 'ADMIN':
     case 'ADMIN_PRIMARY':
     case 'ADMIN_SECONDARY':
       return [
         { label: 'Overview', items: [dashboard] },
-        { label: 'School Operations', items: [admissions, students, fees, feeCategories] },
-        { label: 'Academics', items: [assignments, quizzes, progress, lms, timetable, results, attendance, library] },
+        { label: 'School Operations', items: [admissions, students, fees, paymentApprovals, feeAnalytics, feeCategories, idCards] },
+        { label: 'Academics', items: [assignments, quizzes, progress, lms, timetable, results, attendance, library, academics] },
         { label: 'Engagement', items: [achievements, reading, tutor, competitions, kingdom] },
         { label: 'Communication', items: [announcements, messages] },
-        { label: 'Administration', items: [website, team, paymentSettings, profile] },
+        { label: 'Administration', items: [website, team, paymentSettings, subscription, profile] },
       ];
     case 'REGISTRAR':
       return [
         { label: 'Overview', items: [dashboard] },
-        { label: 'Admissions', items: [admissions, students] },
-        { label: 'Finance', items: [feeCategories] },
+        { label: 'Admissions', items: [admissions, students, idCards] },
+        { label: 'Finance', items: [paymentApprovals, feeAnalytics, feeCategories] },
         { label: 'Academics', items: [results, progress] },
         { label: 'Communication', items: [announcements, messages] },
         { label: 'Account', items: [profile] },
@@ -150,7 +185,7 @@ function rawNavFor(role: Role): NavGroup[] {
     case 'ACCOUNTANT':
       return [
         { label: 'Overview', items: [dashboard] },
-        { label: 'Finance', items: [fees, feeCategories, students] },
+        { label: 'Finance', items: [fees, paymentApprovals, feeAnalytics, feeCategories, students] },
         { label: 'Communication', items: [announcements] },
         { label: 'Account', items: [profile] },
       ];
@@ -172,9 +207,8 @@ function rawNavFor(role: Role): NavGroup[] {
     case 'PARENT':
       return [
         { label: 'Overview', items: [dashboard] },
-        { label: 'Daily Learning', items: [assignments, quizzes, lms, reading, tutor] },
-        { label: 'Progress & Rewards', items: [progress, achievements, competitions, kingdom, results] },
-        { label: 'School Life', items: [timetable, attendance, fees, library] },
+        { label: 'Monitoring', items: [progress, results, attendance, timetable, fees] },
+        { label: 'School Life', items: [idCards] },
         { label: 'Communication', items: [announcements] },
         { label: 'Account', items: [profile] },
       ];
@@ -183,7 +217,7 @@ function rawNavFor(role: Role): NavGroup[] {
         { label: 'Overview', items: [dashboard] },
         { label: 'Daily Learning', items: [assignments, quizzes, lms, reading, tutor] },
         { label: 'Progress & Rewards', items: [progress, achievements, competitions, kingdom, results] },
-        { label: 'School Life', items: [timetable, attendance, fees, library] },
+        { label: 'School Life', items: [timetable, attendance, fees, library, idCards] },
         { label: 'Communication', items: [announcements] },
         { label: 'Account', items: [profile] },
       ];
@@ -198,11 +232,11 @@ function rawNavFor(role: Role): NavGroup[] {
  * route. This makes it impossible for a menu to offer a page the role cannot
  * open — the previous hand-written lists drifted out of sync.
  */
-function navFor(role: Role): NavGroup[] {
+function navFor(role: Role, features: readonly Feature[] | null): NavGroup[] {
   return rawNavFor(role)
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => canAccessFeature(role, item.feature)),
+      items: group.items.filter((item) => canAccessFeature(role, item.feature, features)),
     }))
     .filter((group) => group.items.length > 0);
 }
@@ -213,6 +247,7 @@ export function PortalLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
+  const features = useEntitlementStore((s) => s.features);
   const { division: activeDivision } = useActiveDivision();
   const enquiries = useDataStore((s) => s.enquiries);
   const announcements = useDataStore((s) => s.announcements);
@@ -223,6 +258,9 @@ export function PortalLayout() {
   const quizzes = useDataStore((s) => s.quizzes);
   const quizAttempts = useDataStore((s) => s.quizAttempts);
   const results = useDataStore((s) => s.results);
+  const platformSettings = useDataStore((s) => s.platformSettings);
+  const session = platformSettings?.currentSession || currentSession;
+  const term = platformSettings?.currentTerm || currentTerm;
   const { readIds, markRead, markAllRead } = useNotificationReads(user?.id);
   const [online, setOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -246,23 +284,28 @@ export function PortalLayout() {
 
   if (!user) return null;
 
-  const groups = navFor(user.role);
-  const notifications = buildNotifications({
-    role: user.role,
-    division: activeDivision,
-    linkedStudentIds: user.linkedStudentIds,
-    students,
-    announcements,
-    assignments,
-    submissions,
-    quizzes,
-    quizAttempts,
-    results,
-    enquiries,
-    applications,
-    currentSession,
-    currentTerm,
-  });
+  const groups = navFor(user.role, features);
+  // The software owner sits above the schools; school-level notifications do
+  // not apply to that console.
+  const notifications =
+    user.role === 'SOFTWARE_OWNER'
+      ? []
+      : buildNotifications({
+          role: user.role,
+          division: activeDivision,
+          linkedStudentIds: user.linkedStudentIds,
+          students,
+          announcements,
+          assignments,
+          submissions,
+          quizzes,
+          quizAttempts,
+          results,
+          enquiries,
+          applications,
+          currentSession: session,
+          currentTerm: term,
+        });
   const unreadNotifications = notifications.filter((item) => !readIds.includes(item.id));
   const badges: Record<string, number> = {};
   for (const item of unreadNotifications) {
@@ -346,9 +389,13 @@ export function PortalLayout() {
             <Outlet />
           </Suspense>
         </main>
-        <footer className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 pb-24 text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8 lg:pb-8">
-          <p>© {new Date().getFullYear()} King of Kings International City Schools — Digital School Platform</p>
-          <p>Division: {DIVISION_LABELS[activeDivision]}</p>
+        <footer className="mx-auto flex w-full max-w-7xl flex-col items-center gap-2 px-4 pb-24 text-center text-[11px] text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:text-left lg:px-8 lg:pb-8">
+          <p>
+            © {new Date().getFullYear()} King of Kings International City Schools
+            <span className="hidden sm:inline"> — </span>
+            <span className="block sm:inline">Digital School Platform</span>
+          </p>
+          <p>Division: {user.role === 'SOFTWARE_OWNER' ? 'Platform-wide' : DIVISION_LABELS[activeDivision]}</p>
         </footer>
       </div>
 
@@ -358,6 +405,8 @@ export function PortalLayout() {
         onMore={() => setMobileOpen(true)}
         moreOpen={mobileOpen}
       />
+
+      <SaveToast />
     </div>
   );
 }
@@ -373,7 +422,8 @@ function MobileTabBar({
   onMore: () => void;
   moreOpen: boolean;
 }) {
-  const tabs = mobileTabsFor(role).filter((item) => canAccessFeature(role, item.feature));
+  const features = useEntitlementStore((s) => s.features);
+  const tabs = mobileTabsFor(role).filter((item) => canAccessFeature(role, item.feature, features));
 
   return (
     <nav
@@ -454,10 +504,22 @@ function SidebarBody({
   const { division: activeDivision, canSwitch } = useActiveDivision();
   const storageKey = `kok:portal-nav:${user.role}`;
 
-  const dashboardGroup = groups.find((g) => g.items.some((i) => i.feature === 'dashboard'));
-  const dashboardItem = dashboardGroup?.items.find((i) => i.feature === 'dashboard');
+  const pinnedItem = groups
+    .flatMap((g) => g.items)
+    .find(
+      (item) =>
+        item.feature === 'dashboard' ||
+        (user.role === 'SOFTWARE_OWNER' && item.feature === 'platform' && item.to === '/portal'),
+    );
   const otherGroups = groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => i.feature !== 'dashboard') }))
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((item) =>
+        pinnedItem
+          ? !(item.to === pinnedItem.to && item.feature === pinnedItem.feature)
+          : true,
+      ),
+    }))
     .filter((g) => g.items.length > 0);
 
   const activeGroup = otherGroups.find((g) =>
@@ -475,7 +537,14 @@ function SidebarBody({
     } catch {
       /* ignore */
     }
-    return activeGroup ? [activeGroup] : [];
+    // The owner console has only a handful of groups; show them all so the
+    // platform sections are discoverable on first visit.
+    if (user.role === 'SOFTWARE_OWNER') return otherGroups.map((g) => g.label);
+    // School administrators need the Subscription page discoverable without
+    // hunting through a collapsed group.
+    if (activeGroup) return [activeGroup];
+    const administration = otherGroups.find((g) => g.label === 'Administration');
+    return administration ? [administration.label] : [];
   });
 
   // Keep the active route's group open (and persisted) when navigating.
@@ -510,10 +579,10 @@ function SidebarBody({
             {ROLE_LABELS[user.role]}
           </span>
           <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white/60">
-            {DIVISION_LABELS[activeDivision]}
+            {user.role === 'SOFTWARE_OWNER' ? 'Platform' : DIVISION_LABELS[activeDivision]}
           </span>
         </div>
-        {canSwitch && (
+        {canSwitch && user.role !== 'SOFTWARE_OWNER' && (
           <div className="mt-3">
             <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white/30">Viewing school</p>
             <DivisionSwitch inverse className="w-full justify-center" />
@@ -521,12 +590,12 @@ function SidebarBody({
         )}
       </div>
 
-      {/* Dashboard stays pinned while the rest of the menu scrolls. */}
-      {dashboardItem && (
+      {/* Primary overview stays pinned while the rest of the menu scrolls. */}
+      {pinnedItem && (
         <div className="shrink-0 border-b border-white/5 px-3 py-3">
           <NavLink
-            to={dashboardItem.to}
-            end={dashboardItem.end}
+            to={pinnedItem.to}
+            end={pinnedItem.end}
             className={({ isActive }) =>
               cn(
                 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors',
@@ -534,11 +603,11 @@ function SidebarBody({
               )
             }
           >
-            <dashboardItem.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
-            <span className="flex-1">{dashboardItem.label}</span>
-            {(badges[dashboardItem.to] ?? 0) > 0 && (
+            <pinnedItem.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} />
+            <span className="flex-1">{pinnedItem.label}</span>
+            {(badges[pinnedItem.to] ?? 0) > 0 && (
               <span className="rounded-full bg-brand-gold px-1.5 py-0.5 text-[10px] font-extrabold text-brand-ink">
-                {badges[dashboardItem.to]}
+                {badges[pinnedItem.to]}
               </span>
             )}
           </NavLink>
@@ -598,13 +667,13 @@ function SidebarBody({
       </nav>
 
       <div className="shrink-0 space-y-1 border-t border-white/5 p-3">
-        <Link
-          to="/"
+        <a
+          href="/"
           className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold text-white/60 transition-colors hover:bg-white/5 hover:text-white"
         >
           <ExternalLink className="h-[18px] w-[18px]" strokeWidth={1.9} />
           Visit public website
-        </Link>
+        </a>
         <button
           type="button"
           onClick={onLogout}
@@ -622,6 +691,7 @@ const titleMap: Array<{ match: string; title: string; subtitle: string }> = [
   { match: '/portal/admissions', title: 'Admissions', subtitle: 'Applications, assessments and offers' },
   { match: '/portal/students', title: 'Students', subtitle: 'Student directory and records' },
   { match: '/portal/fees', title: 'Fees & Payments', subtitle: 'Balances, arrears and receipts' },
+  { match: '/portal/fee-analytics', title: 'Fee Analytics', subtitle: 'Collection analysis by category, class and term' },
   { match: '/portal/fee-categories', title: 'Fee Categories', subtitle: 'Published fee schedule by division' },
   { match: '/portal/library', title: 'Digital Library', subtitle: 'Books, e-resources and past questions' },
   { match: '/portal/lms', title: 'Learning Management', subtitle: 'Notes, videos, assignments and assessments' },
@@ -641,6 +711,13 @@ const titleMap: Array<{ match: string; title: string; subtitle: string }> = [
   { match: '/portal/competitions', title: 'Competitions', subtitle: 'Termly inter-class academic challenge' },
   { match: '/portal/kingdom-builders', title: 'Kingdom Builders', subtitle: 'Devotionals, Bible knowledge and character' },
   { match: '/portal/progress', title: 'Progress Tracker', subtitle: 'Performance charts, class position and report cards' },
+  { match: '/portal/platform/schools', title: 'Schools Management', subtitle: 'Activate tenants, maintenance and Paystack environments' },
+  { match: '/portal/platform/features', title: 'Feature Access', subtitle: 'Plan features and per-school overrides' },
+  { match: '/portal/platform/subscriptions', title: 'Subscriptions', subtitle: 'Software billing from schools to the platform owner' },
+  { match: '/portal/platform/paystack', title: 'Paystack Setup', subtitle: 'Owner and school payment credentials' },
+  { match: '/portal/platform/audit', title: 'Audit Logs', subtitle: 'Every platform-level action' },
+  { match: '/portal/platform/settings', title: 'Platform Settings', subtitle: 'Owner contact details and demo data' },
+  { match: '/portal/subscription', title: 'Subscription', subtitle: "Your school's software plan, invoices and renewal" },
   { match: '/portal', title: 'Dashboard', subtitle: 'A live overview of your school' },
 ];
 
@@ -682,14 +759,10 @@ function Topbar({
       .sort((a, b) => b.match.length - a.match.length)
       .find((m) => location.pathname === m.match || location.pathname.startsWith(`${m.match}/`)) ??
     titleMap[titleMap.length - 1];
-
-  const initials = user.name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0])
-    .join('')
-    .toUpperCase();
+  const pageMeta =
+    user.role === 'SOFTWARE_OWNER' && location.pathname === '/portal'
+      ? { ...meta, title: 'Platform Overview', subtitle: 'Tenants, subscriptions and platform health' }
+      : meta;
 
   return (
     <header className="sticky top-0 z-30 border-b border-black/5 bg-white/90 backdrop-blur">
@@ -704,11 +777,11 @@ function Topbar({
         </button>
 
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-bold text-brand-ink sm:text-lg">{meta.title}</h1>
-          <p className="hidden truncate text-[11px] text-slate-400 sm:block">{meta.subtitle}</p>
+          <h1 className="truncate text-base font-bold text-brand-ink sm:text-lg">{pageMeta.title}</h1>
+          <p className="hidden truncate text-[11px] text-slate-400 sm:block">{pageMeta.subtitle}</p>
         </div>
 
-        {canSwitch && <DivisionSwitch className="hidden sm:inline-flex" />}
+        {canSwitch && user.role !== 'SOFTWARE_OWNER' && <DivisionSwitch className="hidden sm:inline-flex" />}
 
         <ThemeToggle />
 
@@ -736,9 +809,11 @@ function Topbar({
             className="flex items-center gap-2 rounded-xl border border-black/10 py-1.5 pl-1.5 pr-2 transition-colors hover:border-brand-red/30"
             aria-expanded={menuOpen}
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-ink text-[10px] font-extrabold text-brand-gold">
-              {initials}
-            </span>
+            <img
+              src={user?.avatarUrl || '/brand/avatar-placeholder.svg'}
+              alt={user?.name}
+              className="h-7 w-7 shrink-0 rounded-lg object-cover"
+            />
             <span className="hidden text-left sm:block">
               <span className="block max-w-[130px] truncate text-[12px] font-bold text-brand-ink">{user.name}</span>
               <span className="block text-[10px] font-medium text-slate-400">{ROLE_LABELS[user.role]}</span>

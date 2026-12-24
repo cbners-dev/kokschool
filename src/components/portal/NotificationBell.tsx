@@ -25,7 +25,7 @@ const ICONS: Record<NotificationCategory, LucideIcon> = {
 };
 
 const TONES: Record<NotificationItem['tone'], string> = {
-  gold: 'bg-brand-gold/15 text-[#8a6414]',
+  gold: 'bg-brand-gold/15 text-brand-gold-dark',
   red: 'bg-brand-red/10 text-brand-red',
   emerald: 'bg-emerald-50 text-emerald-700',
   sky: 'bg-sky-50 text-sky-700',

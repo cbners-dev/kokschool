@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Search, UserPlus, Users } from 'lucide-react';
+import { CheckCircle2, GraduationCap, Loader2, Pencil, Search, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useEntitlementStore } from '@/store/useEntitlementStore';
 import {
   divisionName,
   feeBalance,
@@ -14,13 +15,14 @@ import {
   type Student,
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
+import { StudentImportModal } from '@/components/portal/StudentImportModal';
+import { StudentPromotionModal } from '@/components/portal/StudentPromotionModal';
 import { canAccessFeature, canManage } from '@/lib/access';
+import { flushDataNow } from '@/lib/dataSync';
 import { useActiveDivision } from '@/lib/division';
+import { CLASSES_BY_DIVISION as classesByDivision } from '@/lib/classes';
 
-const classesByDivision: Record<DivisionKey, string[]> = {
-  NURSERY_PRIMARY: ['Nursery 1', 'Nursery 2', 'Kindergarten', 'Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'],
-  HIGH_SCHOOL: ['JSS 1', 'JSS 2', 'JSS 3', 'SSS 1', 'SSS 2', 'SSS 3'],
-};
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const emptyStudent = {
   firstName: '',
@@ -44,13 +46,21 @@ const emptyStudent = {
 
 export default function PortalStudents() {
   const user = useAuthStore((s) => s.user);
+  const features = useEntitlementStore((s) => s.features);
   const { division: activeDivision, canSwitch } = useActiveDivision();
-  const { students, addStudent, attendance, results, teacherAssignments } = useDataStore();
+  const { students, addStudent, updateStudent, attendance, results, teacherAssignments } = useDataStore();
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
   const [showAdd, setShowAdd] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [importNotice, setImportNotice] = useState('');
+  const [showPromotion, setShowPromotion] = useState(false);
+  const [promotionNotice, setPromotionNotice] = useState('');
+  const [editId, setEditId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Student | null>(null);
   const [form, setForm] = useState(emptyStudent);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const myTeacherAssignment = getTeacherAssignment(teacherAssignments, user?.id, user?.legacyId);
   const myTeacherClasses = teacherClassNames(myTeacherAssignment);
@@ -79,15 +89,82 @@ export default function PortalStudents() {
   }, [students, activeDivision, classFilter, search, myTeacherClasses, user?.role]);
 
   const canAdd = canManage(user?.role, 'students');
-  const showFees = canAccessFeature(user?.role, 'fees');
+  const showFees = canAccessFeature(user?.role, 'fees', features);
   const showAcademic =
-    canAccessFeature(user?.role, 'results') || canAccessFeature(user?.role, 'attendance');
+    canAccessFeature(user?.role, 'results', features) ||
+    canAccessFeature(user?.role, 'attendance', features);
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.firstName.trim() || !form.surname.trim() || !form.guardianName.trim()) return;
-    addStudent(form);
+  const openAdd = () => {
+    setImportNotice('');
+    setEditId(null);
+    setFormError('');
+    setForm({ ...emptyStudent, division: activeDivision, className: classesByDivision[activeDivision][0] });
+    setShowAdd(true);
+  };
+
+  const openEdit = (student: Student) => {
+    setEditId(student.id);
+    setFormError('');
+    setForm({
+      firstName: student.firstName,
+      surname: student.surname,
+      gender: student.gender,
+      division: student.division,
+      className: student.className,
+      arm: student.arm ?? '',
+      dateOfBirth: student.dateOfBirth ?? '',
+      address: student.address ?? '',
+      previousSchool: student.previousSchool ?? '',
+      guardianName: student.guardianName,
+      guardianEmail: student.guardianEmail,
+      guardianPhone: student.guardianPhone,
+      emergencyContactName: student.emergencyContactName ?? '',
+      emergencyContactPhone: student.emergencyContactPhone ?? '',
+      medicalNotes: student.medicalNotes ?? '',
+      status: student.status,
+      feesTotal: student.feesTotal,
+    });
+    setSelected(null);
+    setShowAdd(true);
+  };
+
+  const closeForm = () => {
+    if (saving) return;
     setShowAdd(false);
+    setEditId(null);
+    setFormError('');
+    setForm(emptyStudent);
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    if (!form.firstName.trim() || !form.surname.trim() || !form.guardianName.trim()) {
+      setFormError('First name, surname and guardian name are required.');
+      return;
+    }
+
+    const startedAt = Date.now();
+    setSaving(true);
+    setFormError('');
+    if (editId) {
+      updateStudent(editId, form);
+    } else {
+      addStudent(form);
+    }
+
+    const ok = await flushDataNow();
+    // Keep the spinner visible long enough to register even on a fast link.
+    await wait(Math.max(0, 650 - (Date.now() - startedAt)));
+    setSaving(false);
+
+    if (!ok) {
+      setFormError('Saved on this device, but the cloud write failed. It will retry automatically.');
+      return;
+    }
+
+    setShowAdd(false);
+    setEditId(null);
     setForm(emptyStudent);
   };
 
@@ -110,18 +187,74 @@ export default function PortalStudents() {
           </p>
         </div>
         {canAdd && (
-          <button
-            type="button"
-            className="btn-primary !py-2.5 text-[13px]"
-            onClick={() => {
-              setForm({ ...emptyStudent, division: activeDivision, className: classesByDivision[activeDivision][0] });
-              setShowAdd(true);
-            }}
-          >
-            <UserPlus className="h-4 w-4" /> Add student
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn-outline !py-2.5 text-[13px]"
+              onClick={() => {
+                setPromotionNotice('');
+                setShowPromotion(true);
+              }}
+              title="Promote pupils to their next class for the new session"
+            >
+              <GraduationCap className="h-4 w-4" /> Promote pupils
+            </button>
+            <button
+              type="button"
+              className="btn-outline !py-2.5 text-[13px]"
+              onClick={() => {
+                setImportNotice('');
+                setShowImport(true);
+              }}
+            >
+              <Upload className="h-4 w-4" /> Import PDF
+            </button>
+            <button
+              type="button"
+              className="btn-primary !py-2.5 text-[13px]"
+              onClick={openAdd}
+            >
+              <UserPlus className="h-4 w-4" /> Add student
+            </button>
+          </div>
         )}
       </div>
+
+      {importNotice && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12px] font-medium text-emerald-800"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          <p className="flex-1">{importNotice}</p>
+          <button
+            type="button"
+            onClick={() => setImportNotice('')}
+            className="rounded p-0.5 text-emerald-700/70 hover:bg-emerald-100 hover:text-emerald-900"
+            aria-label="Dismiss import message"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {promotionNotice && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12px] font-medium text-emerald-800"
+        >
+          <GraduationCap className="mt-0.5 h-4 w-4 shrink-0" />
+          <p className="flex-1">{promotionNotice}</p>
+          <button
+            type="button"
+            onClick={() => setPromotionNotice('')}
+            className="rounded p-0.5 text-emerald-700/70 hover:bg-emerald-100 hover:text-emerald-900"
+            aria-label="Dismiss promotion message"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       <Panel bodyClassName="p-0">
         <div className="flex flex-col gap-3 border-b border-black/5 p-4 sm:flex-row sm:items-center">
@@ -152,7 +285,7 @@ export default function PortalStudents() {
                 <th className="px-4 py-3">Guardian</th>
                 <th className="px-4 py-3">Status</th>
                 {showFees && <th className="px-4 py-3">Fee balance</th>}
-                <th className="px-4 py-3 text-right">View</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -184,10 +317,26 @@ export default function PortalStudents() {
                       <span className="block text-[10px] text-slate-400">{feeStatus(s)}</span>
                     </td>
                   )}
-                  <td className="px-4 py-3 text-right">
-                    <button type="button" onClick={() => setSelected(s)} className="rounded-lg border border-black/10 px-3 py-1.5 text-[11px] font-bold text-brand-ink hover:border-brand-red/40 hover:text-brand-red">
-                      Profile
-                    </button>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {canAdd && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(s)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-black/10 px-2.5 py-1.5 text-[11px] font-bold text-slate-500 hover:border-brand-red/40 hover:text-brand-red"
+                          title="Edit student details"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelected(s)}
+                        className="rounded-lg border border-black/10 px-3 py-1.5 text-[11px] font-bold text-brand-ink hover:border-brand-red/40 hover:text-brand-red"
+                      >
+                        Profile
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -307,16 +456,65 @@ export default function PortalStudents() {
             </div>
             )}
 
-            <div className="flex justify-end border-t border-black/5 pt-4">
+            {selected.promotionHistory && selected.promotionHistory.length > 0 && (
+              <div className="rounded-xl border border-black/5 p-4">
+                <p className="text-xs font-bold text-brand-ink">Promotion history</p>
+                <div className="mt-3 space-y-2">
+                  {[...selected.promotionHistory].reverse().map((entry, index) => (
+                    <div
+                      key={`${entry.session}-${entry.at}-${index}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-bold text-brand-ink">
+                          {entry.fromClass} → {entry.toClass}
+                          {entry.toDivision !== entry.fromDivision ? ` · ${divisionName(entry.toDivision)}` : ''}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-slate-400">
+                          {entry.session} · {new Date(entry.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          {entry.by ? ` · ${entry.by}` : ''}
+                        </p>
+                      </div>
+                      <Badge tone={entry.outcome === 'Graduated' ? 'gold' : 'emerald'}>{entry.outcome}</Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/5 pt-4">
+              {canAdd ? (
+                <button
+                  type="button"
+                  onClick={() => openEdit(selected)}
+                  className="btn-outline !py-2.5 text-[13px]"
+                >
+                  <Pencil className="h-4 w-4" /> Edit details
+                </button>
+              ) : (
+                <span />
+              )}
               <button type="button" onClick={() => setSelected(null)} className="btn-dark !py-2.5 text-[13px]">Close</button>
             </div>
           </div>
         )}
       </Modal>
 
-      {/* Add student */}
-      <Modal open={showAdd} onClose={() => setShowAdd(false)} title="Add a student" description="Create a student record and class placement." wide>
+      {/* Add / edit student */}
+      <Modal
+        open={showAdd}
+        onClose={closeForm}
+        title={editId ? 'Edit student details' : 'Add a student'}
+        description={editId ? 'Update this pupil’s record. Changes sync to every signed-in device.' : 'Create a student record and class placement.'}
+        wide
+      >
         <form onSubmit={submit} className="space-y-4">
+          {formError && (
+            <div className="sync-toast flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[11px] font-medium text-rose-700" role="alert">
+              <span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+              <p>{formError}</p>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="First name" required>
               <input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} className={fieldClass} />
@@ -330,7 +528,7 @@ export default function PortalStudents() {
                 <option>Male</option>
               </select>
             </Field>
-            <Field label="Division" required>
+            <Field label="Division" required hint={editId ? 'Division is fixed once a student is admitted.' : undefined}>
               <input value={divisionName(form.division)} readOnly className={`${fieldClass} bg-slate-50 text-slate-500`} />
             </Field>
             <Field label="Class" required>
@@ -385,14 +583,44 @@ export default function PortalStudents() {
               </select>
             </Field>
           </div>
-          <div className="flex justify-end gap-2 border-t border-black/5 pt-4">
-            <button type="button" onClick={() => setShowAdd(false)} className="btn-outline !py-2.5 text-[13px]">Cancel</button>
-            <button type="submit" className="btn-primary !py-2.5 text-[13px]">
-              <Users className="h-4 w-4" /> Save student
+          <div className="flex flex-wrap justify-end gap-2 border-t border-black/5 pt-4">
+            <button type="button" onClick={closeForm} disabled={saving} className="btn-outline !py-2.5 text-[13px] disabled:opacity-50">Cancel</button>
+            <button type="submit" disabled={saving} className="btn-primary min-w-[150px] !py-2.5 text-[13px] disabled:opacity-70">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="h-4 w-4" />}
+              {saving ? 'Saving…' : editId ? 'Save changes' : 'Save student'}
             </button>
           </div>
         </form>
       </Modal>
+      <StudentImportModal
+        open={showImport}
+        onClose={() => setShowImport(false)}
+        division={activeDivision}
+        classes={classesByDivision[activeDivision]}
+        onImported={(count, className) => {
+          setImportNotice(
+            `Imported ${count} pupil${count === 1 ? '' : 's'} into ${divisionName(activeDivision)} · ${className}. Guardian emails are blank — add them from Edit when available.`,
+          );
+          setClassFilter('ALL');
+          setSearch('');
+        }}
+      />
+      <StudentPromotionModal
+        open={showPromotion}
+        onClose={() => setShowPromotion(false)}
+        division={activeDivision}
+        onPromoted={(summary) => {
+          const moved = summary.promoted + summary.graduated;
+          const extra = summary.skipped > 0 ? ` ${summary.skipped} skipped.` : '';
+          setPromotionNotice(
+            moved === 0
+              ? `No pupils were moved into ${summary.session}.${extra}`
+              : `Promoted ${summary.promoted} pupil${summary.promoted === 1 ? '' : 's'}${summary.graduated > 0 ? ` and marked ${summary.graduated} as Graduated` : ''} into ${summary.session}.${extra}`,
+          );
+          setClassFilter('ALL');
+          setSearch('');
+        }}
+      />
     </div>
   );
 }

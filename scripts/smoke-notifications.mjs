@@ -192,10 +192,17 @@ try {
   check('feed includes the published result', /result is ready/i.test(studentPanel));
   check('feed includes school notices', /notice|announcement|school/i.test(studentPanel));
 
-  const sidebarBadges = await evaluate(`(() => {
-    const link = document.querySelector('a[href="/portal/assignments"]');
-    return link ? link.innerText.trim() : '';
+  await evaluate(`(() => {
+    const nav = document.querySelector('nav[aria-label="Portal navigation"]');
+    if (nav?.querySelector('a[href="/portal/assignments"]')) return true;
+    const group = [...(nav?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent.trim().toLowerCase() === 'daily learning',
+    );
+    group?.click();
+    return true;
   })()`);
+  await waitFor(`document.querySelector('nav[aria-label="Portal navigation"] a[href="/portal/assignments"]')`);
+  const sidebarBadges = await evaluate(`document.querySelector('nav[aria-label="Portal navigation"] a[href="/portal/assignments"]').innerText.trim()`);
   check('sidebar shows an assignment badge', /\d/.test(sidebarBadges), sidebarBadges.replace(/\s+/g, ' '));
 
   await evaluate(`[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Mark all read')?.click(); true`);
@@ -214,8 +221,25 @@ try {
   /* -------------------------------- parent -------------------------------- */
   await login('parent@kingofkings.sch.ng');
   const parentPanel = await openBell();
-  check('parent gets a result alert for each linked child', (parentPanel.match(/result is ready/gi) ?? []).length >= 2);
-  check('parent sees class assignments', /assignment/i.test(parentPanel));
+  check('parent gets a result alert for current-division child', (parentPanel.match(/result is ready/gi) ?? []).length >= 1);
+  check('parent feed stays free of learning assignments', !/assignment/i.test(parentPanel));
+
+  // A parent with children in both schools switches the viewing division to
+  // see the other child's result alert.
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true`);
+  await waitFor(`!document.querySelector('[role="dialog"][aria-label="Notifications"]')`);
+  await evaluate(`(() => {
+    const buttons = [...document.querySelectorAll('[aria-label="View division"] button')];
+    const secondary = buttons.find((button) => button.textContent.trim() === 'Secondary');
+    secondary?.click();
+    return Boolean(secondary);
+  })()`);
+  await sleep(300);
+  const secondaryPanel = await openBell();
+  check(
+    'parent sees result alert after switching division',
+    /result is ready/i.test(secondaryPanel) && parentPanel !== secondaryPanel,
+  );
 
   /* -------------------------------- teacher ------------------------------- */
   await login('teacher@kingofkings.sch.ng');

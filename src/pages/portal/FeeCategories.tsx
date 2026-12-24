@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Layers, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
+import { Layers, Loader2, Pencil, Plus, Power, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useEntitlementStore } from '@/store/useEntitlementStore';
 import {
   divisionName,
+  feeScheduleTotal,
   naira,
   seedFeeCategories,
   useDataStore,
@@ -13,7 +15,10 @@ import {
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { canAccessFeature, canManage } from '@/lib/access';
+import { flushDataNow } from '@/lib/dataSync';
 import { useActiveDivision } from '@/lib/division';
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const TYPE_LABELS: Record<FeeCategoryType, string> = {
   tuition: 'Tuition',
@@ -61,13 +66,17 @@ const blankDraft = (division: 'ALL' | DivisionKey = 'ALL'): Draft => ({
 
 export default function PortalFeeCategories() {
   const user = useAuthStore((s) => s.user);
+  const features = useEntitlementStore((s) => s.features);
   const { division: activeDivision } = useActiveDivision();
-  const { feeCategories, addFeeCategory, updateFeeCategory, removeFeeCategory } = useDataStore();
+  const { students, feeCategories, addFeeCategory, updateFeeCategory, removeFeeCategory, recalculateStudentFees } = useDataStore();
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | FeeCategoryType>('ALL');
   const [editing, setEditing] = useState<Draft | null>(null);
   const [deleting, setDeleting] = useState<FeeCategory | null>(null);
+  const [confirmSync, setConfirmSync] = useState(false);
   const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [dialogError, setDialogError] = useState('');
 
   const canEdit = canManage(user?.role, 'fee-categories');
 
@@ -98,9 +107,24 @@ export default function PortalFeeCategories() {
       });
   }, [scoped, typeFilter, search]);
 
-  const openNew = () => setEditing(blankDraft(activeDivision));
+  const openNew = () => {
+    setDialogError('');
+    setEditing(blankDraft(activeDivision));
+  };
 
-  const openEdit = (category: FeeCategory) =>
+  const syncPreview = useMemo(() => {
+    let count = 0;
+    let total = 0;
+    for (const student of students) {
+      const next = feeScheduleTotal(feeCategories, student);
+      if (next !== student.feesTotal) count += 1;
+      total += next;
+    }
+    return { count, total };
+  }, [students, feeCategories]);
+
+  const openEdit = (category: FeeCategory) => {
+    setDialogError('');
     setEditing({
       id: category.id,
       name: category.name,
@@ -112,19 +136,23 @@ export default function PortalFeeCategories() {
       description: category.description ?? '',
       resultGatePercent: category.resultGatePercent != null ? String(category.resultGatePercent) : '',
     });
+  };
 
   const flash = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(''), 4000);
   };
 
-  const save = (event: React.FormEvent) => {
+  const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!editing) return;
+    if (!editing || saving) return;
 
     const name = editing.name.trim();
     const amount = Number(editing.amount);
-    if (!name || !Number.isFinite(amount) || amount <= 0) return;
+    if (!name || !Number.isFinite(amount) || amount <= 0) {
+      setDialogError('Enter a category name and an amount greater than zero.');
+      return;
+    }
     const gateRaw = editing.resultGatePercent.trim();
     const gateNum = gateRaw === '' ? undefined : Math.max(0, Math.min(100, Math.round(Number(gateRaw))));
     const resultGatePercent = gateNum !== undefined && Number.isFinite(gateNum) && gateNum > 0 ? gateNum : undefined;
@@ -140,24 +168,54 @@ export default function PortalFeeCategories() {
       resultGatePercent,
     };
 
+    const startedAt = Date.now();
+    setSaving(true);
+    setDialogError('');
+
+    let affected = 0;
     if (editing.id) {
-      updateFeeCategory(editing.id, payload);
-      flash(`“${name}” updated.`);
+      affected = updateFeeCategory(editing.id, payload);
     } else {
-      addFeeCategory(payload);
-      flash(`“${name}” added to the fee schedule.`);
+      affected = addFeeCategory(payload);
     }
+
+    const ok = await flushDataNow();
+    // Keep the spinner visible long enough to register even on a fast link.
+    await wait(Math.max(0, 650 - (Date.now() - startedAt)));
+    setSaving(false);
+
+    if (!ok) {
+      setDialogError('The change is saved on this device but the cloud write failed. It will retry automatically.');
+      return;
+    }
+
+    const studentNote = affected
+      ? ` ${affected} student ${affected === 1 ? 'bill' : 'bills'} adjusted.`
+      : '';
     setEditing(null);
+    flash(editing.id ? `“${name}” updated.${studentNote}` : `“${name}” added to the fee schedule.${studentNote}`);
   };
 
-  const confirmDelete = () => {
-    if (!deleting) return;
-    removeFeeCategory(deleting.id);
-    flash(`“${deleting.name}” removed.`);
+  const confirmDelete = async () => {
+    if (!deleting || saving) return;
+    const startedAt = Date.now();
+    setSaving(true);
+    const affected = removeFeeCategory(deleting.id);
+    const ok = await flushDataNow();
+    await wait(Math.max(0, 650 - (Date.now() - startedAt)));
+    setSaving(false);
+    if (!ok) {
+      flash('The category was removed here, but the cloud write failed. It will retry automatically.');
+      return;
+    }
+    flash(
+      `“${deleting.name}” removed.${affected ? ` ${affected} student ${affected === 1 ? 'bill' : 'bills'} adjusted.` : ''}`,
+    );
     setDeleting(null);
   };
 
-  const restoreDefaults = () => {
+  const restoreDefaults = async () => {
+    if (saving) return;
     const exists = new Set(scoped.map((category) => `${category.name}|${category.division ?? 'ALL'}`));
     const missing = seedFeeCategories.filter((seed) => {
       if (seed.division && seed.division !== activeDivision) return false;
@@ -167,6 +225,9 @@ export default function PortalFeeCategories() {
       flash('Every default category is already on the schedule.');
       return;
     }
+
+    const startedAt = Date.now();
+    setSaving(true);
     for (const seed of missing) {
       addFeeCategory({
         name: seed.name,
@@ -178,7 +239,34 @@ export default function PortalFeeCategories() {
         description: seed.description,
       });
     }
-    flash(`${missing.length} default ${missing.length === 1 ? 'category' : 'categories'} restored.`);
+    const ok = await flushDataNow();
+    await wait(Math.max(0, 650 - (Date.now() - startedAt)));
+    setSaving(false);
+    flash(
+      ok
+        ? `${missing.length} default ${missing.length === 1 ? 'category' : 'categories'} restored.`
+        : 'Defaults were added here, but the cloud write failed. It will retry automatically.',
+    );
+  };
+
+  const syncStudentBills = async () => {
+    if (saving) return;
+    const startedAt = Date.now();
+    setSaving(true);
+    const changed = recalculateStudentFees();
+    const ok = await flushDataNow();
+    await wait(Math.max(0, 650 - (Date.now() - startedAt)));
+    setSaving(false);
+    setConfirmSync(false);
+    if (!ok) {
+      flash('Bills were recalculated here, but the cloud write failed. It will retry automatically.');
+      return;
+    }
+    flash(
+      changed
+        ? `${changed} student ${changed === 1 ? 'bill' : 'bills'} recalculated from the fee schedule.`
+        : 'Every student bill already matches the fee schedule.',
+    );
   };
 
   if (!user) return null;
@@ -197,15 +285,32 @@ export default function PortalFeeCategories() {
         <div className="flex flex-wrap items-center gap-2">
           {!canEdit && <Badge tone="slate">View only</Badge>}
           {canEdit && (
-            <button type="button" onClick={openNew} className="btn-primary !px-4 !py-2.5 text-[12px]">
-              <Plus className="h-4 w-4" /> New category
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setConfirmSync(true)}
+                disabled={saving || syncPreview.count === 0}
+                className="btn-outline !px-4 !py-2.5 text-[12px] disabled:opacity-50"
+                title="Recalculate every student's bill from the active schedule"
+              >
+                <RefreshCw className="h-4 w-4" /> Sync student bills
+                {syncPreview.count > 0 && (
+                  <span className="rounded-full bg-brand-red/10 px-1.5 py-0.5 text-[10px] font-bold text-brand-red">
+                    {syncPreview.count}
+                  </span>
+                )}
+              </button>
+              <button type="button" onClick={() => openNew()} className="btn-primary !px-4 !py-2.5 text-[12px]">
+                <Plus className="h-4 w-4" /> New category
+              </button>
+            </>
           )}
         </div>
       </div>
 
       {notice && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+        <div className="sync-toast flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" role="status">
+          <span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
           {notice}
         </div>
       )}
@@ -222,8 +327,8 @@ export default function PortalFeeCategories() {
           />
           {canEdit && (
             <div className="mt-4 flex justify-center">
-              <button type="button" onClick={restoreDefaults} className="btn-primary !px-4 !py-2.5 text-[12px]">
-                <Layers className="h-4 w-4" /> Load default categories
+              <button type="button" onClick={restoreDefaults} disabled={saving} className="btn-primary !px-4 !py-2.5 text-[12px] disabled:opacity-60">
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />} Load default categories
               </button>
             </div>
           )}
@@ -354,7 +459,7 @@ export default function PortalFeeCategories() {
       <p className="text-[11px] leading-5 text-slate-400">
         Category totals are the published amounts per division and are not a bill for any individual pupil. Actual
         student balances stay on the{' '}
-        {canAccessFeature(user.role, 'fees') ? (
+        {canAccessFeature(user.role, 'fees', features) ? (
           <Link to="/portal/fees" className="font-semibold text-brand-red hover:underline">
             Fees &amp; payments
           </Link>
@@ -368,7 +473,7 @@ export default function PortalFeeCategories() {
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
         title={editing?.id ? 'Edit fee category' : 'New fee category'}
-        description="Amounts are in Nigerian naira and apply immediately across the portal."
+        description="Amounts are in Nigerian naira. Changing an amount adjusts every affected student's bill by the difference, so balances update across the portal."
         wide
       >
         {editing && (
@@ -458,12 +563,24 @@ export default function PortalFeeCategories() {
                 placeholder="What this fee covers"
               />
             </Field>
+            {dialogError && (
+              <div className="sync-toast flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[11px] font-medium text-rose-700" role="alert">
+                <span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+                <p>{dialogError}</p>
+              </div>
+            )}
             <div className="flex flex-wrap justify-end gap-2 border-t border-black/5 pt-4">
-              <button type="button" onClick={() => setEditing(null)} className="btn-outline !px-3.5 !py-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                disabled={saving}
+                className="btn-outline !px-3.5 !py-2 text-xs disabled:opacity-50"
+              >
                 Cancel
               </button>
-              <button type="submit" className="btn-primary !px-3.5 !py-2 text-xs">
-                <Plus className="h-3.5 w-3.5" /> {editing.id ? 'Save changes' : 'Add category'}
+              <button type="submit" disabled={saving} className="btn-primary min-w-[140px] !px-3.5 !py-2 text-xs disabled:opacity-70">
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                {saving ? 'Saving…' : editing.id ? 'Save changes' : 'Add category'}
               </button>
             </div>
           </form>
@@ -480,23 +597,76 @@ export default function PortalFeeCategories() {
           <div className="space-y-4">
             <p className="text-sm text-slate-600">
               Delete <span className="font-semibold text-brand-ink">{deleting.name}</span>
-              {deleting.division ? ` (${divisionName(deleting.division)})` : ' (both divisions)'}? Existing student
-              balances and payments are not affected.
+              {deleting.division ? ` (${divisionName(deleting.division)})` : ' (both divisions)'}? Every affected
+              student's bill is reduced by this amount. Recorded payments are not changed.
             </p>
             <div className="flex flex-wrap justify-end gap-2 border-t border-black/5 pt-4">
-              <button type="button" onClick={() => setDeleting(null)} className="btn-outline !px-3.5 !py-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setDeleting(null)}
+                disabled={saving}
+                className="btn-outline !px-3.5 !py-2 text-xs disabled:opacity-50"
+              >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={confirmDelete}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-red px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-brand-red/90"
+                disabled={saving}
+                className="inline-flex min-w-[140px] items-center justify-center gap-1.5 rounded-xl bg-brand-red px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-brand-red/90 disabled:opacity-70"
               >
-                <Trash2 className="h-3.5 w-3.5" /> Delete category
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                {saving ? 'Deleting…' : 'Delete category'}
               </button>
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={confirmSync}
+        onClose={() => (saving ? null : setConfirmSync(false))}
+        title="Sync student bills with the fee schedule"
+        description="Use this once after changing category amounts so every bill matches the published schedule."
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-6 text-slate-600">
+            This replaces each student's annual bill with the total of the active categories that apply to
+            their division and class. Optional boarding fees are excluded. Recorded payments are not changed,
+            so balances recalculate automatically.
+          </p>
+
+          <div className="grid gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 sm:grid-cols-2">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Students to update</p>
+              <p className="mt-0.5 font-bold text-brand-ink">{syncPreview.count}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">New total billed</p>
+              <p className="mt-0.5 font-bold text-brand-ink">{naira(syncPreview.total)}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 border-t border-black/5 pt-4">
+            <button
+              type="button"
+              onClick={() => setConfirmSync(false)}
+              disabled={saving}
+              className="btn-outline !px-3.5 !py-2 text-xs disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={syncStudentBills}
+              disabled={saving || syncPreview.count === 0}
+              className="btn-primary min-w-[150px] !px-3.5 !py-2 text-xs disabled:opacity-70"
+            >
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              {saving ? 'Syncing…' : 'Sync student bills'}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

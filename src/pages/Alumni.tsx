@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
@@ -42,7 +42,7 @@ export default function AlumniPage() {
         </Link>
       </PageHero>
 
-      <section className="py-14 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site grid gap-10 lg:grid-cols-[1fr_0.9fr]">
           <Reveal>
             <SectionHeading
@@ -106,7 +106,7 @@ export default function AlumniPage() {
         </div>
       </section>
 
-      <section id="register" className="scroll-mt-28 bg-slate-50 py-14 sm:py-20">
+      <section id="register" className="scroll-mt-28 bg-slate-50 py-10 sm:py-14">
         <div className="container-site max-w-3xl">
           <Reveal>
             <SectionHeading

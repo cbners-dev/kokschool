@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+﻿import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
 import { Reveal } from '@/components/ui/Reveal';
@@ -32,8 +32,8 @@ export default function AboutPage() {
         </Link>
       </PageHero>
 
-      <section className="py-16 sm:py-20">
-        <div className="container-site grid gap-12 lg:grid-cols-[1.1fr_0.9fr]">
+      <section className="py-10 sm:py-14">
+        <div className="container-site grid gap-10 lg:grid-cols-[1.1fr_0.9fr]">
           <Reveal>
             <SectionHeading eyebrow="Our Story" title="Built on a simple conviction" />
             <div className="prose-kok mt-6">
@@ -84,7 +84,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="bg-brand-cream/60 py-16 sm:py-20">
+      <section className="bg-brand-cream/60 py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <SectionHeading
@@ -94,7 +94,7 @@ export default function AboutPage() {
               align="center"
             />
           </Reveal>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {values.map((v, i) => (
               <Reveal key={v.title} delay={i * 0.06}>
                 <div className="card h-full p-6 text-center">
@@ -110,7 +110,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="py-16 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <SectionHeading eyebrow="Leadership" title="Messages from our school leaders" />
@@ -136,12 +136,12 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="bg-slate-50 py-16 sm:py-20">
+      <section className="bg-slate-50 py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <SectionHeading eyebrow="Why Families Choose Us" title="A school that knows your child" align="center" />
           </Reveal>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {whyChoose.map((item, i) => (
               <Reveal key={item.title} delay={i * 0.05}>
                 <div className="flex gap-4 rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
@@ -159,7 +159,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="py-16 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <div className="relative overflow-hidden rounded-[2rem] bg-brand-ink px-6 py-12 text-center text-white sm:px-12">

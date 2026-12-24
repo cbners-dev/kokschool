@@ -47,6 +47,9 @@ const emails = [
   'librarian@kingofkings.sch.ng',
   'parent@kingofkings.sch.ng',
   'student@kingofkings.sch.ng',
+  'primarystudent@kingofkings.sch.ng',
+  'secondarystudent@kingofkings.sch.ng',
+  'owner@kingofkings.software',
 ];
 
 const client = () =>
@@ -55,7 +58,10 @@ const client = () =>
 let failed = 0;
 for (const email of emails) {
   const supabase = client();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password: 'kok1234' });
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password: 'kok1234',
+  });
   if (error || !data.session) {
     failed += 1;
     console.log(`FAIL ${email} -> ${error?.message ?? 'no session'}`);

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
   CalendarClock,
@@ -7,6 +8,7 @@ import {
   FileQuestion,
   FileText,
   GraduationCap,
+  MonitorCheck,
   PlayCircle,
   Plus,
   Search,
@@ -21,16 +23,15 @@ import {
   type MaterialType,
 } from '@/store/useDataStore';
 import { Badge, EmptyState, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
+import { CbtWorkspace } from '@/pages/portal/Cbt';
 import { canManage as canManageFeature } from '@/lib/access';
 import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
+import { CLASSES_BY_DIVISION as classesByDivision } from '@/lib/classes';
 
-const TYPES: MaterialType[] = ['Note', 'Video', 'Assignment', 'Quiz', 'Practice Test'];
-
-const classesByDivision: Record<DivisionKey, string[]> = {
-  NURSERY_PRIMARY: ['Nursery 1', 'Nursery 2', 'Kindergarten', 'Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'],
-  HIGH_SCHOOL: ['JSS 1', 'JSS 2', 'JSS 3', 'SSS 1', 'SSS 2', 'SSS 3'],
-};
+const TYPES: MaterialType[] = ['Note', 'Video', 'Assignment', 'Quiz', 'Practice Test', 'CBT'];
+/** CBTs are configured and taken through the CBT engine tab, not added as static materials. */
+const MATERIAL_TYPES: MaterialType[] = TYPES.filter((t) => t !== 'CBT');
 
 const typeMeta: Record<MaterialType, { icon: typeof BookOpen; tone: string }> = {
   Note: { icon: FileText, tone: 'bg-brand-gold/20 text-brand-gold-dark' },
@@ -38,6 +39,7 @@ const typeMeta: Record<MaterialType, { icon: typeof BookOpen; tone: string }> = 
   Assignment: { icon: ClipboardList, tone: 'bg-sky-50 text-sky-600' },
   Quiz: { icon: FileQuestion, tone: 'bg-violet-50 text-violet-600' },
   'Practice Test': { icon: GraduationCap, tone: 'bg-emerald-50 text-emerald-600' },
+  CBT: { icon: MonitorCheck, tone: 'bg-indigo-50 text-indigo-600' },
 };
 
 const emptyMaterial = {
@@ -55,11 +57,26 @@ export default function PortalLms() {
   const user = useAuthStore((s) => s.user);
   const { division: activeDivision, canSwitch } = useActiveDivision();
   const { students, materials, addMaterial, removeMaterial } = useDataStore();
+  const [searchParams] = useSearchParams();
+  const requestedType = searchParams.get('type');
   const [search, setSearch] = useState('');
-  const [type, setType] = useState<'All' | MaterialType>('All');
+  const [type, setType] = useState<'All' | MaterialType>(() =>
+    requestedType && (TYPES as string[]).includes(requestedType)
+      ? (requestedType as MaterialType)
+      : 'All',
+  );
   const [className, setClassName] = useState('ALL');
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(emptyMaterial);
+  const cbtView = type === 'CBT';
+
+  useEffect(() => {
+    if (requestedType && (TYPES as string[]).includes(requestedType)) {
+      setType(requestedType as MaterialType);
+    } else {
+      setType('All');
+    }
+  }, [requestedType]);
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const canManage = canManageFeature(user?.role, 'lms');
@@ -111,14 +128,20 @@ export default function PortalLms() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-brand-ink">Learning management</h1>
+          <h1 className="flex items-center gap-2 font-display text-2xl font-bold text-brand-ink">
+            {cbtView && <MonitorCheck className="h-6 w-6 text-indigo-600" />} Learning management
+          </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {isFamily
-              ? `Notes, videos, assignments and practice tests for ${scopedStudents.map(fullName).join(', ') || 'your class'}.`
-              : 'Class materials, assignments and assessments published by your teaching staff.'}
+            {cbtView
+              ? isFamily
+                ? `Timed computer-based tests scheduled for ${scopedStudents.map(fullName).join(', ') || 'your class'}.`
+                : 'Set up CBT questions, timing, attempts and grading rules for each class.'
+              : isFamily
+                ? `Notes, videos, assignments, quizzes and practice tests for ${scopedStudents.map(fullName).join(', ') || 'your class'}.`
+                : 'Class materials, assignments and assessments published by your teaching staff.'}
           </p>
         </div>
-        {canManage && (
+        {canManage && !cbtView && (
           <button type="button" className="btn-primary !py-2.5 text-[13px]" onClick={() => { setForm({ ...emptyMaterial, division: activeDivision, className: classesByDivision[activeDivision][0] }); setShowAdd(true); }}>
             <Plus className="h-4 w-4" /> Add material
           </button>
@@ -127,23 +150,25 @@ export default function PortalLms() {
 
       <Panel bodyClassName="p-0">
         <div className="flex flex-col gap-3 border-b border-black/5 p-4">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search title, subject or class"
-                className={`${fieldClass} pl-10`}
-              />
+          {!cbtView && (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search title, subject or class"
+                  className={`${fieldClass} pl-10`}
+                />
+              </div>
+              <select value={className} onChange={(e) => setClassName(e.target.value)} className={`${fieldClass} sm:w-52`}>
+                <option value="ALL">All classes</option>
+                {classes.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
             </div>
-            <select value={className} onChange={(e) => setClassName(e.target.value)} className={`${fieldClass} sm:w-52`}>
-              <option value="ALL">All classes</option>
-              {classes.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </div>
+          )}
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
             {(['All', ...TYPES] as const).map((t) => (
               <button
@@ -163,7 +188,14 @@ export default function PortalLms() {
           </div>
         </div>
 
-        <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
+        {cbtView && (
+          <div className="bg-slate-50/40 p-4 sm:p-5">
+            <CbtWorkspace />
+          </div>
+        )}
+
+        {!cbtView && (
+          <div className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((m) => {
             const meta = typeMeta[m.type];
             const Icon = meta.icon;
@@ -231,17 +263,21 @@ export default function PortalLms() {
               />
             </div>
           )}
-        </div>
+          </div>
+        )}
       </Panel>
 
-      <div className="rounded-2xl border border-brand-gold/40 bg-brand-cream p-5">
-        <h2 className="text-sm font-bold text-brand-ink">How Learning works</h2>
-        <p className="mt-1.5 text-[13px] leading-6 text-slate-600">
-          Teachers publish notes, videos, assignments, quizzes and practice tests to a class. Students and parents see
-          only the materials for their class. Submissions and grading connect to the same student record used by results
-          and attendance, so progress is visible in one place.
-        </p>
-      </div>
+      {!cbtView && (
+        <div className="rounded-2xl border border-brand-gold/40 bg-brand-cream p-5">
+          <h2 className="text-sm font-bold text-brand-ink">How Learning works</h2>
+          <p className="mt-1.5 text-[13px] leading-6 text-slate-600">
+            Teachers publish notes, videos, assignments, quizzes and practice tests to a class, and set up
+            computer-based tests with timing and automatic marking under the CBT tab. Students and parents see only the
+            materials and tests for their class. Submissions and grading connect to the same student record used by
+            results and attendance, so progress is visible in one place.
+          </p>
+        </div>
+      )}
 
       <Modal open={showAdd} onClose={() => setShowAdd(false)} title="Add learning material" description="Publish a resource to a class." wide>
         <form onSubmit={submit} className="space-y-4">
@@ -254,7 +290,7 @@ export default function PortalLms() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Type" required>
               <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as MaterialType })} className={fieldClass}>
-                {TYPES.map((t) => (
+                {MATERIAL_TYPES.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
               </select>

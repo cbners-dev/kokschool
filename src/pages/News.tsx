@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+﻿import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
 import { Reveal } from '@/components/ui/Reveal';
@@ -27,7 +27,7 @@ export default function NewsPage() {
         </Link>
       </PageHero>
 
-      <section className="py-14 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <SectionHeading eyebrow="Latest News" title="From the school community" />

@@ -1,44 +1,24 @@
-﻿import type { Role } from '@/store/useAuthStore';
+import type { Role } from '@/store/useAuthStore';
+import { FEATURES, type Feature } from '@/lib/plans';
+
+export { FEATURES };
+export type { Feature };
 
 /**
  * Single source of truth for who can see which portal feature.
  *
  * The navigation, the route guards and the dashboard cards all read from this
  * matrix, so a role can never be shown a shortcut that its route would reject.
+ * School plan entitlements are layered on top via the optional `features`
+ * argument (resolved from the school's plan + platform-owner overrides).
  * Supabase Row Level Security remains the real enforcement layer; this module
  * only decides what the interface offers.
  */
 
-export const FEATURES = [
-  'dashboard',
-  'admissions',
-  'students',
-  'fees',
+const ADMIN_FEATURES: Feature[] = [
+  ...FEATURES.filter((f) => f !== 'payment-settings' && f !== 'platform'),
   'fee-categories',
-  'library',
-  'lms',
-  'timetable',
-  'results',
-  'attendance',
-  'announcements',
-  'messages',
-  'team',
-  'website',
-  'profile',
-  'assignments',
-  'quizzes',
-  'achievements',
-  'reading',
-  'tutor',
-  'competitions',
-  'kingdom',
-  'progress',
-  'payment-settings',
-] as const;
-
-export type Feature = (typeof FEATURES)[number];
-
-const ADMIN_FEATURES: Feature[] = [...FEATURES.filter((f) => f !== 'payment-settings'), 'fee-categories'];
+];
 
 const REGISTRAR_FEATURES: Feature[] = [
   'dashboard',
@@ -50,13 +30,18 @@ const REGISTRAR_FEATURES: Feature[] = [
   'messages',
   'profile',
   'fee-categories',
+  'fee-analytics',
+  'fee-approvals',
+  'id-cards',
 ];
 
 const ACCOUNTANT_FEATURES: Feature[] = [
   'dashboard',
   'students',
   'fees',
+  'fee-approvals',
   'fee-categories',
+  'fee-analytics',
   'announcements',
   'profile',
 ];
@@ -73,6 +58,7 @@ const TEACHER_FEATURES: Feature[] = [
   'profile',
   'assignments',
   'quizzes',
+  'cbt',
   'achievements',
   'reading',
   'competitions',
@@ -88,7 +74,26 @@ const LIBRARIAN_FEATURES: Feature[] = [
   'reading',
 ];
 
+/**
+ * Parents monitor their children's progress and school life; the learning
+ * experience itself belongs to students. Teachers post work, parents track
+ * results, attendance, fees and schedules without being given learner tools.
+ */
 const PARENT_FEATURES: Feature[] = [
+  'dashboard',
+  'fees',
+  'timetable',
+  'results',
+  'attendance',
+  'announcements',
+  'progress',
+  'id-cards',
+  'profile',
+];
+
+/** Students get the full learning experience and can settle their own fee
+ *  balances from the portal's My Fees card (Make Payment button). */
+const STUDENT_FEATURES: Feature[] = [
   'dashboard',
   'fees',
   'library',
@@ -100,24 +105,28 @@ const PARENT_FEATURES: Feature[] = [
   'profile',
   'assignments',
   'quizzes',
+  'cbt',
   'achievements',
   'reading',
   'tutor',
   'competitions',
   'kingdom',
   'progress',
+  'id-cards',
 ];
 
-/** Students get the learning experience but fee balances belong to the parent. */
-const STUDENT_FEATURES: Feature[] = PARENT_FEATURES.filter((feature) => feature !== 'fees');
+const SUPER_ADMIN_FEATURES: Feature[] = [...ADMIN_FEATURES, 'payment-settings', 'academics'];
 
-const SUPER_ADMIN_FEATURES: Feature[] = [...ADMIN_FEATURES, 'payment-settings'];
+/** Software owners operate above every school: platform controls only, never
+ *  the schools' internal pupil fee ledger. */
+const SOFTWARE_OWNER_FEATURES: Feature[] = ['platform', 'profile'];
 
 export const ROLE_FEATURES: Record<Role, Feature[]> = {
   SUPER_ADMIN: SUPER_ADMIN_FEATURES,
   ADMIN: ADMIN_FEATURES,
   ADMIN_PRIMARY: ADMIN_FEATURES,
   ADMIN_SECONDARY: ADMIN_FEATURES,
+  SOFTWARE_OWNER: SOFTWARE_OWNER_FEATURES,
   REGISTRAR: REGISTRAR_FEATURES,
   ACCOUNTANT: ACCOUNTANT_FEATURES,
   LIBRARIAN: LIBRARIAN_FEATURES,
@@ -128,6 +137,7 @@ export const ROLE_FEATURES: Record<Role, Feature[]> = {
 };
 
 const ROLE_ORDER: Role[] = [
+  'SOFTWARE_OWNER',
   'SUPER_ADMIN',
   'ADMIN',
   'ADMIN_PRIMARY',
@@ -141,17 +151,33 @@ const ROLE_ORDER: Role[] = [
   'APPLICANT',
 ];
 
-export function canAccessFeature(role: Role | undefined, feature: Feature): boolean {
+export function canAccessFeature(
+  role: Role | undefined,
+  feature: Feature,
+  features?: readonly Feature[] | null,
+): boolean {
   if (!role) return false;
-  return ROLE_FEATURES[role]?.includes(feature) ?? false;
+  const roleAllowed = ROLE_FEATURES[role]?.includes(feature) ?? false;
+  if (!roleAllowed) return false;
+  // Software owners operate the platform console above every school plan.
+  if (role === 'SOFTWARE_OWNER') return true;
+  // `null`/`undefined` means entitlements have not been resolved yet (for
+  // example an offline demo session); fall back to the role matrix so the
+  // portal never flashes or locks itself before the plan is known.
+  if (!features) return true;
+  return features.includes(feature);
 }
 
-export function rolesFor(feature: Feature): Role[] {
-  return ROLE_ORDER.filter((role) => canAccessFeature(role, feature));
+export function rolesFor(feature: Feature, features?: readonly Feature[] | null): Role[] {
+  return ROLE_ORDER.filter((role) => canAccessFeature(role, feature, features));
 }
 
 export function isAdminRole(role: Role | undefined): boolean {
   return role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'ADMIN_PRIMARY' || role === 'ADMIN_SECONDARY';
+}
+
+export function isSoftwareOwner(role: Role | undefined): boolean {
+  return role === 'SOFTWARE_OWNER';
 }
 
 export function isStaffRole(role: Role | undefined): boolean {
@@ -161,7 +187,8 @@ export function isStaffRole(role: Role | undefined): boolean {
 /** Staff capability checks used to show or hide write actions in the UI. */
 export function canManage(role: Role | undefined, area: Feature): boolean {
   if (!role) return false;
-  if (area === 'payment-settings') return role === 'SUPER_ADMIN';
+  if (area === 'platform') return role === 'SOFTWARE_OWNER';
+  if (area === 'payment-settings') return role === 'SUPER_ADMIN' || role === 'SOFTWARE_OWNER';
   if (isAdminRole(role)) return true;
   switch (area) {
     case 'admissions':
@@ -170,6 +197,10 @@ export function canManage(role: Role | undefined, area: Feature): boolean {
     case 'fees':
     case 'fee-categories':
       return role === 'ACCOUNTANT';
+    case 'fee-approvals':
+      return role === 'ACCOUNTANT' || role === 'REGISTRAR';
+    case 'id-cards':
+      return role === 'REGISTRAR';
     case 'students':
       return role === 'REGISTRAR';
     case 'library':
@@ -184,6 +215,7 @@ export function canManage(role: Role | undefined, area: Feature): boolean {
     case 'attendance':
     case 'assignments':
     case 'quizzes':
+    case 'cbt':
     case 'achievements':
     case 'competitions':
     case 'kingdom':
@@ -222,6 +254,21 @@ export const STAFF_PERMISSION_ROWS: Array<{
     area: 'Fees & payments',
     description: 'Balances, arrears and receipts',
     allowed: rolesFor('fees'),
+  },
+  {
+    area: 'Fee approvals',
+    description: 'Accountant/bursar, school administrator or registrar can approve manual and cash payments — the first approval is final',
+    allowed: rolesFor('fee-approvals'),
+  },
+  {
+    area: 'Fee analytics',
+    description: 'Collection analysis by category, class, term and method',
+    allowed: rolesFor('fee-analytics'),
+  },
+  {
+    area: 'ID cards',
+    description: 'Generate and print pupil and staff identity cards',
+    allowed: rolesFor('id-cards').filter((role) => role !== 'PARENT' && role !== 'STUDENT'),
   },
   {
     area: 'Results',

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
@@ -9,10 +9,10 @@ import { useDataStore } from '@/store/useDataStore';
 import { useSiteContentStore } from '@/store/useSiteContentStore';
 
 const departments = [
-  { icon: 'GraduationCap', title: 'Admissions', email: 'admissions@kingofkings.sch.ng', detail: 'Applications, visits and enrolment' },
-  { icon: 'Wallet', title: 'Bursary', email: 'accounts@kingofkings.sch.ng', detail: 'Fees, payments and receipts' },
-  { icon: 'ShieldCheck', title: 'Safeguarding', email: 'safeguarding@kingofkings.sch.ng', detail: 'Child protection concerns' },
-  { icon: 'BookOpen', title: 'Academic office', email: 'academics@kingofkings.sch.ng', detail: 'Curriculum, results and transcripts' },
+  { icon: 'GraduationCap', title: 'Admissions', email: 'admissions@kkics.com.ng', detail: 'Applications, visits and enrolment' },
+  { icon: 'Wallet', title: 'Bursary', email: 'accounts@kkics.com.ng', detail: 'Fees, payments and receipts' },
+  { icon: 'ShieldCheck', title: 'Safeguarding', email: 'safeguarding@kkics.com.ng', detail: 'Child protection concerns' },
+  { icon: 'BookOpen', title: 'Academic office', email: 'academics@kkics.com.ng', detail: 'Curriculum, results and transcripts' },
 ];
 
 const empty = { name: '', email: '', phone: '', subject: '', message: '' };
@@ -61,7 +61,7 @@ export default function ContactPage() {
         </Link>
       </PageHero>
 
-      <section className="py-14 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {[
             { icon: 'MapPin', title: 'Visit us', lines: [contact.address] },
@@ -86,7 +86,7 @@ export default function ContactPage() {
         </div>
       </section>
 
-      <section className="bg-brand-cream/60 py-14 sm:py-20">
+      <section className="bg-brand-cream/60 py-10 sm:py-14">
         <div className="container-site grid gap-10 lg:grid-cols-[1fr_1.1fr]">
           <Reveal>
             <SectionHeading
@@ -160,7 +160,7 @@ export default function ContactPage() {
         </div>
       </section>
 
-      <section className="py-14 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <div className="relative overflow-hidden rounded-[2rem] bg-brand-ink p-8 text-white sm:p-12">

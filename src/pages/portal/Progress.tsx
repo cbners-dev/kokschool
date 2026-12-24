@@ -12,6 +12,7 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  Award,
   BookOpenCheck,
   CalendarCheck2,
   ClipboardList,
@@ -60,6 +61,7 @@ export default function PortalProgress() {
   const [familyStudentId, setFamilyStudentId] = useState<string | null>(null);
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
+  const isParent = user?.role === 'PARENT';
 
   const myAssignment = getTeacherAssignment(teacherAssignments, user?.id, user?.legacyId);
   const myClasses = teacherClassNames(myAssignment);
@@ -99,6 +101,12 @@ export default function PortalProgress() {
         score: ((subject.ca1 ?? 0) + (subject.ca2 ?? 0) + (subject.ca3 ?? 0) + (subject.ca ?? 0)) + (subject.exam ?? 0),
       }))
     : [];
+  const bestSubject = subjectData.length
+    ? [...subjectData].sort((a, b) => b.score - a.score)[0]
+    : null;
+  const focusSubject = subjectData.length
+    ? [...subjectData].sort((a, b) => a.score - b.score)[0]
+    : null;
 
   const averageFor = (result: TermResult) => {
     if (!result.subjects.length) return 0;
@@ -228,8 +236,11 @@ export default function PortalProgress() {
         <table><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>CA3</th><th>CA</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>
         <div class="summary"><span>Total: <strong>${total}</strong> / ${result.subjects.length * 100}</span><span>Average: <strong>${average}%</strong></span><span>Class position: <strong>${classPosition ? ordinal(classPosition) : '—'}</strong> of ${classSize}</span></div>
         <div class="engage">
-          <h2>Learning engagement this term</h2>
-          Attendance: ${attendanceRate}% · Assignments completed: ${mySubmissions.length}/${classAssignments.length} · Weekly quiz average: ${quizAverage}% · Reading challenges: ${readingCount} · Points balance: ${myPoints.balance} · Badges: ${myBadges}
+          ${isParent
+            ? `<h2>Attendance &amp; monitoring</h2>
+          Attendance: ${attendanceRate}% · Published subjects: ${result.subjects.length} · Class position: ${classPosition ? ordinal(classPosition) : '—'} of ${classSize}`
+            : `<h2>Learning engagement this term</h2>
+          Attendance: ${attendanceRate}% · Assignments completed: ${mySubmissions.length}/${classAssignments.length} · Weekly quiz average: ${quizAverage}% · Reading challenges: ${readingCount} · Points balance: ${myPoints.balance} · Badges: ${myBadges}`}
         </div>
         <div class="sign"><div class="line">${sigBlock}Class Teacher</div><div class="line"><div style="height:48px"></div>Head of School</div></div>
       </div>
@@ -248,7 +259,9 @@ export default function PortalProgress() {
         <div>
           <h1 className="font-display text-2xl font-bold text-brand-ink">Academic performance tracker</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Subject scores, class position, engagement and downloadable report cards in one place.
+            {isParent
+              ? 'Subject scores, class position, attendance and downloadable report cards in one place.'
+              : 'Subject scores, class position, engagement and downloadable report cards in one place.'}
           </p>
         </div>
         {activeStudent && currentResult && (
@@ -367,19 +380,36 @@ export default function PortalProgress() {
                 </div>
               </Panel>
 
-              <Panel title="Learning engagement" description="Interconnected activity this term.">
-                <div className="space-y-2.5">
-                  <ProgressRow icon={<ClipboardList className="h-4 w-4" />} label="Assignments handed in" value={`${mySubmissions.length}/${classAssignments.length}`} percent={assignmentRate} tone="bg-brand-red" />
-                  <ProgressRow icon={<BookOpenCheck className="h-4 w-4" />} label="Assignment average" value={`${assignmentAverage}%`} percent={assignmentAverage} tone="bg-brand-gold" />
-                  <ProgressRow icon={<FileBarChart2 className="h-4 w-4" />} label="Weekly quiz average" value={`${quizAverage}%`} percent={quizAverage} tone="bg-emerald-500" />
-                  <ProgressRow icon={<BookOpenCheck className="h-4 w-4" />} label="Reading challenges" value={`${readingCount}`} percent={Math.min(100, readingCount * 25)} tone="bg-sky-500" />
-                  <ProgressRow icon={<CalendarCheck2 className="h-4 w-4" />} label="Attendance" value={`${attendanceRate}%`} percent={attendanceRate} tone="bg-brand-ink" />
-                </div>
-                <div className="mt-3 rounded-xl bg-slate-50 p-3 text-[10px] leading-5 text-slate-500">
-                  {classQuizzes.length} weekly quizzes and {classAssignments.length} assignments are scheduled for this class.
-                  {isFamily ? ' Parents can view this same summary from their own account.' : ' Use this tracker during parent meetings.'}
-                </div>
-              </Panel>
+              {isParent ? (
+                <Panel title="Monitoring summary" description="Attendance and academic standing this term.">
+                  <div className="space-y-2.5">
+                    <ProgressRow icon={<CalendarCheck2 className="h-4 w-4" />} label="Attendance" value={`${attendanceRate}%`} percent={attendanceRate} tone="bg-brand-ink" />
+                    <ProgressRow icon={<FileBarChart2 className="h-4 w-4" />} label="Latest term average" value={`${averageFor(currentResult)}%`} percent={averageFor(currentResult)} tone="bg-brand-gold" />
+                    <ProgressRow icon={<BookOpenCheck className="h-4 w-4" />} label="Published subjects" value={`${currentResult.subjects.length}`} percent={Math.min(100, currentResult.subjects.length * 10)} tone="bg-sky-500" />
+                    <ProgressRow icon={<Award className="h-4 w-4" />} label="Class position" value={classPosition > 0 && classSize > 0 ? `${ordinal(classPosition)} of ${classSize}` : '—'} percent={classPosition > 0 && classSize > 0 ? Math.round(((classSize - classPosition + 1) / classSize) * 100) : 0} tone="bg-emerald-500" />
+                  </div>
+                  <div className="mt-3 rounded-xl bg-slate-50 p-3 text-[10px] leading-5 text-slate-500">
+                    Subject results, attendance and class standing update as soon as the school publishes them.
+                    {bestSubject && focusSubject
+                      ? ` Strongest: ${bestSubject.subject} (${bestSubject.score}%). Focus area: ${focusSubject.subject} (${focusSubject.score}%).`
+                      : ''}
+                  </div>
+                </Panel>
+              ) : (
+                <Panel title="Learning engagement" description="Interconnected activity this term.">
+                  <div className="space-y-2.5">
+                    <ProgressRow icon={<ClipboardList className="h-4 w-4" />} label="Assignments handed in" value={`${mySubmissions.length}/${classAssignments.length}`} percent={assignmentRate} tone="bg-brand-red" />
+                    <ProgressRow icon={<BookOpenCheck className="h-4 w-4" />} label="Assignment average" value={`${assignmentAverage}%`} percent={assignmentAverage} tone="bg-brand-gold" />
+                    <ProgressRow icon={<FileBarChart2 className="h-4 w-4" />} label="Weekly quiz average" value={`${quizAverage}%`} percent={quizAverage} tone="bg-emerald-500" />
+                    <ProgressRow icon={<BookOpenCheck className="h-4 w-4" />} label="Reading challenges" value={`${readingCount}`} percent={Math.min(100, readingCount * 25)} tone="bg-sky-500" />
+                    <ProgressRow icon={<CalendarCheck2 className="h-4 w-4" />} label="Attendance" value={`${attendanceRate}%`} percent={attendanceRate} tone="bg-brand-ink" />
+                  </div>
+                  <div className="mt-3 rounded-xl bg-slate-50 p-3 text-[10px] leading-5 text-slate-500">
+                    {classQuizzes.length} weekly quizzes and {classAssignments.length} assignments are scheduled for this class.
+                    {isAdminView ? ' Use this tracker during parent meetings.' : ''}
+                  </div>
+                </Panel>
+              )}
             </div>
           </div>
 

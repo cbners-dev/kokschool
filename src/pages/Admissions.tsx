@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+﻿import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
 import { Reveal } from '@/components/ui/Reveal';
@@ -25,7 +25,7 @@ export default function AdmissionsPage() {
       </PageHero>
 
       {/* Division entry cards */}
-      <section className="py-14 sm:py-16">
+      <section className="py-10 sm:py-14">
         <div className="container-site grid gap-5 md:grid-cols-2">
           {divisions.map((d, i) => (
             <Reveal key={d.slug} delay={i * 0.06}>
@@ -53,7 +53,7 @@ export default function AdmissionsPage() {
       </section>
 
       {/* Process */}
-      <section className="bg-brand-cream/60 py-16 sm:py-20">
+      <section className="bg-brand-cream/60 py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <SectionHeading
@@ -62,7 +62,7 @@ export default function AdmissionsPage() {
               intro="Our admissions team supports you at every stage, from your first enquiry to your child's first day."
             />
           </Reveal>
-          <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-5">
             {admissionSteps.map((s, i) => (
               <Reveal key={s.step} delay={i * 0.05}>
                 <div className="relative h-full rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
@@ -79,7 +79,7 @@ export default function AdmissionsPage() {
       </section>
 
       {/* Requirements + fees */}
-      <section className="py-16 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site grid gap-10 lg:grid-cols-2">
           <Reveal>
             <SectionHeading eyebrow="Checklist" title="What you'll need" />
@@ -133,7 +133,7 @@ export default function AdmissionsPage() {
       </section>
 
       {/* Apply form */}
-      <section id="apply" className="scroll-mt-28 bg-slate-50 py-16 sm:py-20">
+      <section id="apply" className="scroll-mt-28 bg-slate-50 py-10 sm:py-14">
         <div className="container-site grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
           <Reveal>
             <SectionHeading
@@ -163,7 +163,7 @@ export default function AdmissionsPage() {
       </section>
 
       {/* FAQ */}
-      <section className="py-16 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site max-w-4xl">
           <Reveal>
             <SectionHeading eyebrow="FAQ" title="Admissions questions" align="center" />

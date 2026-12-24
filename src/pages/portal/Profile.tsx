@@ -159,7 +159,7 @@ export default function PortalProfile() {
               logout();
               navigate('/portal/login');
             }}
-            className="btn-outline mt-6 w-full !py-2.5 text-[13px] !text-brand-red hover:!border-brand-red/40"
+            className="btn-outline mt-6 w-full !py-2.5 text-[13px] !text-brand-red hover:border-brand-red/40"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </button>
@@ -268,7 +268,7 @@ export default function PortalProfile() {
                     <ImageIcon className="h-4 w-4 mr-2" /> {signatureFile || user.signatureUrl ? 'Change signature' : 'Upload signature'}
                   </button>
                   {(signaturePreview || user.signatureUrl) && (
-                    <div className="rounded-xl border border-black/5 bg-white p-2">
+                    <div className="signature-paper rounded-xl border border-black/5 p-2">
                       <img
                         src={signaturePreview || user.signatureUrl || ''}
                         alt="Signature preview"

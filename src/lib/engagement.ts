@@ -6,21 +6,9 @@ import type {
   Student,
   WeeklyQuiz,
 } from '@/store/useDataStore';
+import { CLASSES_BY_DIVISION, HIGH_SCHOOL_CLASSES } from './classes';
 
-export const CLASSES_BY_DIVISION: Record<DivisionKey, string[]> = {
-  NURSERY_PRIMARY: [
-    'Nursery 1',
-    'Nursery 2',
-    'Kindergarten',
-    'Primary 1',
-    'Primary 2',
-    'Primary 3',
-    'Primary 4',
-    'Primary 5',
-    'Primary 6',
-  ],
-  HIGH_SCHOOL: ['JSS 1', 'JSS 2', 'JSS 3', 'SSS 1', 'SSS 2', 'SSS 3'],
-};
+export { CLASSES_BY_DIVISION } from './classes';
 
 export const ALL_CLASSES = [
   ...CLASSES_BY_DIVISION.NURSERY_PRIMARY,
@@ -29,15 +17,21 @@ export const ALL_CLASSES = [
 
 export function levelForClass(className: string): 'nursery' | 'primary' | 'secondary' {
   const value = className.toLowerCase();
-  if (value.startsWith('nursery') || value.startsWith('kindergarten')) return 'nursery';
+  if (
+    value.startsWith('nursery') ||
+    value.startsWith('kindergarten') ||
+    /^kg[\s.-]*[12]?\b/.test(value)
+  ) {
+    return 'nursery';
+  }
   if (value.startsWith('primary')) return 'primary';
   return 'secondary';
 }
 
 export function divisionForClass(className: string): DivisionKey {
-  return CLASSES_BY_DIVISION.NURSERY_PRIMARY.includes(className)
-    ? 'NURSERY_PRIMARY'
-    : 'HIGH_SCHOOL';
+  if (CLASSES_BY_DIVISION.NURSERY_PRIMARY.includes(className)) return 'NURSERY_PRIMARY';
+  if (HIGH_SCHOOL_CLASSES.includes(className)) return 'HIGH_SCHOOL';
+  return levelForClass(className) === 'secondary' ? 'HIGH_SCHOOL' : 'NURSERY_PRIMARY';
 }
 
 export function formatDate(value: string) {
@@ -109,7 +103,7 @@ export function pointsBalance(
 
 export type QuizStatus = 'upcoming' | 'open' | 'closed';
 
-export function quizStatus(quiz: WeeklyQuiz, now = Date.now()): QuizStatus {
+export function quizStatus(quiz: Pick<WeeklyQuiz, 'opensAt' | 'closesAt'>, now = Date.now()): QuizStatus {
   const opens = new Date(quiz.opensAt).getTime();
   const closes = new Date(quiz.closesAt).getTime();
   if (now < opens) return 'upcoming';

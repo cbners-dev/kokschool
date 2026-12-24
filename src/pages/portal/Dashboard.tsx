@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -11,23 +11,15 @@ import {
   LibraryBig,
   ListChecks,
   Megaphone,
+  TrendingUp,
   Users,
   Wallet,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useEntitlementStore } from '@/store/useEntitlementStore';
 import {
+  currentSession,
+  currentTerm,
   divisionName,
   feeBalance,
   feeStatus,
@@ -45,10 +37,10 @@ import { useActiveDivision, divisionMatches } from '@/lib/division';
 
 export default function PortalDashboard() {
   const user = useAuthStore((s) => s.user);
+  const features = useEntitlementStore((s) => s.features);
   const {
     students,
     applications,
-    payments,
     announcements,
     attendance,
     resources,
@@ -64,7 +56,12 @@ export default function PortalDashboard() {
     timetable,
     results,
     teacherAssignments,
+    payments,
+    people,
+    platformSettings,
   } = useDataStore();
+  const session = platformSettings?.currentSession || currentSession;
+  const term = platformSettings?.currentTerm || currentTerm;
 
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const { division: activeDivision, canSwitch } = useActiveDivision();
@@ -88,10 +85,15 @@ export default function PortalDashboard() {
 
   const scopedIds = useMemo(() => new Set(scopedStudents.map((s) => s.id)), [scopedStudents]);
 
+  const [dailyFilterDate] = useState(() => new Date().toISOString().slice(0, 10));
+
   const scopedPayments = useMemo(
     () => payments.filter((p) => scopedIds.has(p.studentId)),
     [payments, scopedIds],
   );
+
+  const dailyPayments = scopedPayments.filter((p) => p.date.slice(0, 10) === dailyFilterDate);
+  const dailyTotal = dailyPayments.reduce((sum, p) => sum + p.amount, 0);
 
   const scopedApplications = useMemo(() => {
     if (!user) return [];
@@ -168,7 +170,7 @@ export default function PortalDashboard() {
         const todaySlots = timetable
           .filter((slot) => slot.className === student.className && slot.day === todayName)
           .sort((a, b) => a.start.localeCompare(b.start))
-          .slice(0, 4);
+          // .slice(0, 4);
         const latestAttempt = [...attempts].sort((a, b) =>
           b.submittedAt.localeCompare(a.submittedAt),
         )[0];
@@ -187,6 +189,15 @@ export default function PortalDashboard() {
                 termResult.subjects.length,
             )
           : null;
+        const studentAttendance = attendance.filter((record) => record.studentId === student.id);
+        const attendanceTotal = studentAttendance.reduce((sum, record) => sum + record.total, 0);
+        const childAttendanceRate = attendanceTotal
+          ? Math.round(
+              (studentAttendance.reduce((sum, record) => sum + record.present, 0) /
+                attendanceTotal) *
+                100,
+            )
+          : null;
         return {
           student,
           pendingAssignments,
@@ -202,10 +213,12 @@ export default function PortalDashboard() {
           latestGrade,
           latestAssignment,
           termAverage,
+          childAttendanceRate,
         };
       }),
     [
       scopedStudents,
+      attendance,
       assignments,
       submissions,
       quizzes,
@@ -245,33 +258,28 @@ export default function PortalDashboard() {
     })
     .slice(0, 4);
 
-  const enrollmentData = useMemo(() => {
-    const byClass = new Map<string, number>();
-    for (const s of scopedStudents) {
-      byClass.set(s.className, (byClass.get(s.className) ?? 0) + 1);
-    }
-    const palette = ['#FED104', '#EE0101', '#0F172A', '#10B981', '#6366F1', '#F59E0B', '#EC4899', '#14B8A6'];
-    return [...byClass.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 6)
-      .map(([name, value], index) => ({ name, value, color: palette[index % palette.length] }));
-  }, [scopedStudents]);
-
-  const collectionData = useMemo(() => {
-    const months = ['Sep', 'Oct', 'Nov', 'Dec'];
-    const totals = months.map((m) => ({ month: m, collected: 0 }));
-    for (const p of scopedPayments) {
-      const month = new Date(p.date).toLocaleDateString('en-GB', { month: 'short' });
-      const row = totals.find((t) => t.month === month);
-      if (row) row.collected += p.amount;
-    }
-    return totals;
-  }, [scopedPayments]);
-
   if (!user) return null;
 
-  const canSee = (feature: Parameters<typeof canAccessFeature>[1]) => canAccessFeature(user.role, feature);
-  const familyCanSeeFees = canSee('fees');
+  const myStudent = user.role === 'STUDENT' ? scopedStudents[0] : undefined;
+
+  const canSee = (feature: Parameters<typeof canAccessFeature>[1]) =>
+    canAccessFeature(user.role, feature, features);
+  const familyHubVisible =
+    canSee('assignments') ||
+    canSee('quizzes') ||
+    canSee('lms') ||
+    canSee('tutor') ||
+    canSee('reading') ||
+    canSee('progress') ||
+    canSee('achievements');
+  const parentMonitorVisible =
+    canSee('progress') ||
+    canSee('results') ||
+    canSee('attendance') ||
+    canSee('timetable') ||
+    canSee('fees');
+  const libraryKpisAllowed = canSee('library');
+  const readingKpisAllowed = canSee('reading');
 
   const staffKpis: Array<{
     label: string;
@@ -279,88 +287,270 @@ export default function PortalDashboard() {
     hint: string;
     icon: React.ReactNode;
     tone: 'gold' | 'red' | 'ink' | 'emerald';
+    to: string;
   }> = [];
   if (user.role === 'LIBRARIAN') {
     const libraryTitles = resources.filter((r) => r.division === activeDivision);
-    staffKpis.push(
-      { label: 'Library titles', value: libraryTitles.length, hint: `${libraryTitles.reduce((n, r) => n + r.available, 0)} copies available`, icon: <LibraryBig className="h-5 w-5" />, tone: 'gold' },
-      { label: 'Digital resources', value: libraryTitles.filter((r) => r.type === 'E-book' || r.type === 'Video').length, hint: 'E-books and videos', icon: <BookOpen className="h-5 w-5" />, tone: 'ink' },
-      { label: 'Reading completions', value: readingCompletions, hint: divisionName(activeDivision), icon: <Award className="h-5 w-5" />, tone: 'emerald' },
-      { label: 'Announcements', value: announcements.filter((a) => divisionMatches(activeDivision, a.division)).length, hint: 'Library notices and updates', icon: <Megaphone className="h-5 w-5" />, tone: 'red' },
-    );
+    if (libraryKpisAllowed) {
+      staffKpis.push(
+        { label: 'Library titles', value: libraryTitles.length, hint: `${libraryTitles.reduce((n, r) => n + r.available, 0)} copies available`, icon: <LibraryBig className="h-5 w-5" />, tone: 'gold', to: '/portal/library' },
+        { label: 'Digital resources', value: libraryTitles.filter((r) => r.type === 'E-book' || r.type === 'Video').length, hint: 'E-books and videos', icon: <BookOpen className="h-5 w-5" />, tone: 'ink', to: '/portal/library' },
+      );
+    }
+    if (readingKpisAllowed) {
+      staffKpis.push({ label: 'Reading completions', value: readingCompletions, hint: divisionName(activeDivision), icon: <Award className="h-5 w-5" />, tone: 'emerald', to: '/portal/reading' });
+    }
   } else {
     if (canSee('students')) {
-      staffKpis.push({ label: 'Students', value: scopedStudents.length, hint: `Active in ${divisionName(activeDivision)}`, icon: <Users className="h-5 w-5" />, tone: 'gold' });
+      staffKpis.push({ label: 'My Students', value: scopedStudents.length, hint: `Active in ${divisionName(activeDivision)}`, icon: <Users className="h-5 w-5" />, tone: 'gold', to: '/portal/students' });
     }
     if (canSee('fees')) {
       staffKpis.push(
-        { label: 'Fees collected', value: naira(totalPaid), hint: `${collectionRate}% of billed fees`, icon: <Wallet className="h-5 w-5" />, tone: 'emerald' },
-        { label: 'Outstanding fees', value: naira(outstanding), hint: `${scopedStudents.filter((s) => feeBalance(s) > 0).length} students with arrears`, icon: <Wallet className="h-5 w-5" />, tone: 'red' },
+        { label: 'Fees collected', value: naira(totalPaid), hint: `${collectionRate}% of billed fees`, icon: <Wallet className="h-5 w-5" />, tone: 'emerald', to: canSee('fee-analytics') ? '/portal/fee-analytics' : '/portal/fees' },
+        { label: 'Outstanding fees', value: naira(outstanding), hint: `${scopedStudents.filter((s) => feeBalance(s) > 0).length} students with arrears`, icon: <Wallet className="h-5 w-5" />, tone: 'red', to: '/portal/fees' },
       );
     }
     if (canSee('admissions')) {
-      staffKpis.push({ label: 'Open applications', value: pendingApplications, hint: `${scopedApplications.length} total applications`, icon: <ClipboardList className="h-5 w-5" />, tone: 'ink' });
+      staffKpis.push({ label: 'Open applications', value: pendingApplications, hint: `${scopedApplications.length} total applications`, icon: <ClipboardList className="h-5 w-5" />, tone: 'ink', to: '/portal/admissions' });
     }
     if (canSee('attendance')) {
-      staffKpis.push({ label: 'Attendance rate', value: `${attendanceRate}%`, hint: 'Across your students', icon: <CalendarCheck2 className="h-5 w-5" />, tone: 'ink' });
+      staffKpis.push({ label: 'Attendance rate', value: `${attendanceRate}%`, hint: 'Across your students', icon: <CalendarCheck2 className="h-5 w-5" />, tone: 'ink', to: '/portal/attendance' });
     }
     if (canSee('assignments')) {
-      staffKpis.push({ label: 'Awaiting marking', value: pendingGrading, hint: 'Submitted work to grade', icon: <ListChecks className="h-5 w-5" />, tone: 'red' });
+      staffKpis.push({ label: 'Awaiting marking', value: pendingGrading, hint: 'Submitted work to grade', icon: <ListChecks className="h-5 w-5" />, tone: 'red', to: '/portal/assignments' });
     }
-    if (canSee('announcements') && staffKpis.length < 4) {
-      staffKpis.push({ label: 'Announcements', value: announcements.filter((a) => divisionMatches(activeDivision, a.division)).length, hint: 'Published school notices', icon: <Megaphone className="h-5 w-5" />, tone: 'gold' });
+    if (
+      canSee('announcements') &&
+      (user.role === 'ADMIN' ||
+        user.role === 'ADMIN_PRIMARY' ||
+        user.role === 'ADMIN_SECONDARY' ||
+        user.role === 'TEACHER')
+    ) {
+      staffKpis.push({
+        label: 'Announcements',
+        value: announcements.filter((a) => divisionMatches(activeDivision, a.division)).length,
+        hint: 'Published school notices',
+        icon: <Megaphone className="h-5 w-5" />,
+        tone: 'gold',
+        to: '/portal/announcements',
+      });
+    }
+// Daily collection KPI - links to Fee Analytics where detailed daily records with print receipts are available
+    if (canSee('fee-analytics')) {
+      staffKpis.push({
+        label: 'Daily Fees Collection Records',
+        value: dailyTotal > 0 ? naira(dailyTotal) : '—',
+        hint: `Total collected on ${new Date(dailyFilterDate).toLocaleDateString('en-GB')}`,
+        icon: <Wallet className="h-5 w-5" />,
+        tone: 'emerald',
+        to: '/portal/fee-analytics',
+      });
     }
   }
 
   if (staffKpis.length === 0) {
-    staffKpis.push({ label: 'Profile', value: 'Complete', hint: 'Keep your details up to date', icon: <Users className="h-5 w-5" />, tone: 'gold' });
+    staffKpis.push({ label: 'Profile', value: 'Complete', hint: 'Keep your details up to date', icon: <Users className="h-5 w-5" />, tone: 'gold', to: '/portal/profile' });
   }
 
   const admissionListVisible = canSee('admissions');
 
+  const personOverride = people.find(
+    (person) =>
+      person.email.toLowerCase() === user.email.toLowerCase() ||
+      person.id === user.legacyId ||
+      person.id === user.id,
+  );
   const firstName = firstNameOf(user.name);
   // Students keep their friendly first-name greeting. Parents and staff are
-  // addressed formally by their profile title and surname (e.g. "Mrs. Adeyemi").
+  // addressed formally by their title and surname (e.g. "Mrs. Adeyemi").
   const salutation =
-    user.role === 'STUDENT' ? firstName : addressedName(user.name, user.salutation);
+    user.role === 'STUDENT'
+      ? firstName
+      : addressedName(user.name, user.salutation || personOverride?.salutation);
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening';
+
+  const announcementPanel = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-brand-ink">
+          <Megaphone className="h-4 w-4 text-brand-red" /> Announcements
+        </h2>
+        <Link to="/portal/announcements" className="text-[11px] font-bold text-brand-red hover:underline">
+          View all
+        </Link>
+      </div>
+      <div className="mt-4 space-y-3">
+        {visibleAnnouncements.map((a) => (
+          <Link key={a.id} to="/portal/announcements" className="block rounded-xl border border-black/5 p-3 transition-colors hover:bg-slate-50">
+            <p className="text-[12px] font-bold leading-5 text-brand-ink">{a.title}</p>
+            <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-slate-400">
+              {new Date(a.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · {a.audience}
+            </p>
+          </Link>
+        ))}
+        {visibleAnnouncements.length === 0 && (
+          <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-400">No announcements yet.</p>
+        )}
+      </div>
+    </>
+  );
 
   return (
     <div className="space-y-6">
-      {/* Greeting banner */}
-      <section className="relative overflow-hidden rounded-2xl bg-brand-ink px-6 py-6 text-white sm:px-8 sm:py-7">
+      {/* Greeting banner (students see it merged into the student profile card) */}
+      {!myStudent && (
+      <section className="relative overflow-hidden rounded-xl bg-brand-ink px-4 py-3.5 text-white sm:rounded-2xl sm:px-5 sm:py-4">
         <div className="absolute inset-0 crest-grid opacity-40" />
-        <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-brand-red/25 blur-2xl" />
-        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand-gold">{greeting}</p>
-            <h1 className="mt-1.5 font-display text-2xl font-bold text-white sm:text-3xl">
-              {isFamily ? `Welcome, ${salutation}` : `${salutation}, here's your school today`}
-            </h1>
-            <p className="mt-1.5 max-w-xl text-[13px] leading-6 text-white/60">
-              You are viewing {divisionName(activeDivision)}.
-              {canSwitch ? ' Use the school switch in the top bar to change school.' : ''}
-            </p>
-          </div>
+        <div className="absolute -right-8 -top-8 h-24 w-24 rounded-full bg-brand-red/25 blur-2xl sm:h-32 sm:w-32" />
+        <div className="relative">
+          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-brand-gold sm:text-[10px]">{greeting}</p>
+          <h1 className="mt-0.5 font-display text-[15px] font-bold leading-tight text-white sm:text-lg">
+            {isFamily ? `Welcome, ${salutation}` : `${salutation}, here's your school today`}
+          </h1>
+          <p className="mt-0.5 max-w-xl text-[11px] leading-5 text-white/60 sm:text-xs">
+            You are viewing {divisionName(activeDivision)}.
+            {canSwitch ? ' Use the school switch in the top bar to change school.' : ''}
+          </p>
         </div>
       </section>
+      )}
 
-      {/* Daily learning hub */}
-      {isFamily && (
+      {/* Staff KPI / analytical cards */}
+      {!isFamily && staffKpis.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
+          {staffKpis.map((kpi) => (
+            <Link
+              key={kpi.label}
+              to={kpi.to}
+              className="group rounded-xl border border-black/5 bg-white p-2.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand-red/20 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-red/30 sm:rounded-2xl sm:p-5"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate text-[9px] font-bold uppercase tracking-wide text-slate-600 sm:text-[10px] sm:tracking-wider">{kpi.label}</p>
+                  <p className={cn('mt-0.5 truncate font-display text-[15px] font-bold leading-tight sm:mt-2 sm:text-2xl', kpi.tone === 'red' ? 'text-brand-red' : kpi.tone === 'gold' ? 'text-brand-gold-dark' : kpi.tone === 'emerald' ? 'text-emerald-600' : 'text-brand-ink')}>
+                    {kpi.value}
+                  </p>
+                  <p className="mt-1 hidden truncate text-[11px] text-slate-500 sm:block">{kpi.hint}</p>
+                </div>
+                <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-brand-red transition-colors group-hover:bg-brand-red group-hover:text-white sm:flex">
+                  {kpi.icon}
+                </span>
+              </div>
+              <span className="mt-3 hidden items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 transition-colors group-hover:text-brand-red sm:inline-flex">
+                Open <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {/* Student welcome card + My Fees (merged into one card) */}
+      {myStudent && (
+        <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center gap-4">
+            <img
+              src={user?.avatarUrl || '/brand/avatar-placeholder.svg'}
+              alt={`${myStudent.firstName} ${myStudent.surname}`}
+              className="h-16 w-16 shrink-0 rounded-2xl object-cover"
+            />
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand-gold">{greeting}</p>
+              <h2 className="mt-1 font-display text-xl font-bold text-brand-ink">
+                {isFamily ? `Welcome, ${salutation}` : `${salutation}, here's your school today`}
+              </h2>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {[
+              ['Sex', myStudent.gender],
+              ['Class', `${myStudent.className}${myStudent.arm ? ` · ${myStudent.arm}` : ''}`],
+              ['Admission number', myStudent.admissionNo],
+              ['Session', session],
+              ['Term', term],
+              ['Status', myStudent.status],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-xl bg-slate-50 px-2.5 py-2">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+                <p className="mt-0.5 truncate text-[12px] font-semibold text-brand-ink">{value}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-3 border-t border-black/5 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-brand-ink">
+                <Wallet className="h-4 w-4 text-brand-red" /> My Fees
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link to="/portal/fees" className="btn-primary !py-1.5 text-[11px]">
+                  <Wallet className="h-3.5 w-3.5" /> Make Payment
+                </Link>
+                <Link to="/portal/fees" className="btn-outline !py-1.5 text-[11px]">
+                  See details <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <div className="flex items-center gap-2 rounded-xl border border-black/5 bg-slate-50 px-3 py-1.5">
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Payment status</span>
+                  <span className={cn('text-[11px] font-bold', feeBalance(myStudent) > 0 ? 'text-brand-red' : 'text-emerald-600')}>
+                    {feeBalance(myStudent) > 0 ? 'Owing' : 'Cleared'}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Fees billed</span>
+                <span className="font-bold text-brand-ink">{naira(myStudent.feesTotal)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Paid</span>
+                <span className="font-bold text-emerald-600">{naira(myStudent.feesPaid)}</span>
+              </div>
+              <div className="flex items-center justify-between border-t border-black/5 pt-2.5">
+                <span className="text-slate-500">Balance</span>
+                <span className="font-bold text-brand-red">{naira(feeBalance(myStudent))}</span>
+              </div>
+            </div>
+            <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-100">
+              <span
+                className="block h-full rounded-full bg-emerald-500"
+                style={{ width: `${myStudent.feesTotal ? Math.min(100, Math.round((myStudent.feesPaid / myStudent.feesTotal) * 100)) : 0}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-[10px] text-slate-400">
+              {myStudent.feesTotal
+                ? `${Math.min(100, Math.round((myStudent.feesPaid / myStudent.feesTotal) * 100))}% of this session's fees paid`
+                : 'No fees billed yet.'}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Parent monitoring hub — results, attendance, fees and schedules for
+          each child; the learning tools stay with the student account. */}
+      {user.role === 'PARENT' && parentMonitorVisible && (
         <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 text-sm font-bold text-brand-ink">
-                <ListChecks className="h-4 w-4 text-brand-red" /> Today&apos;s learning
+                <TrendingUp className="h-4 w-4 text-brand-red" /> Monitoring &amp; performance
               </h2>
               <p className="mt-0.5 text-xs text-slate-400">
-                Assignments, quizzes, reading, points and the AI tutor for each child.
+                Progress, attendance, fees and daily schedules for each child.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link to="/portal/assignments" className="btn-outline !py-2 text-[11px]">Assignments</Link>
-              <Link to="/portal/quiz" className="btn-outline !py-2 text-[11px]">Weekly quiz</Link>
-              <Link to="/portal/tutor" className="btn-dark !py-2 text-[11px]"><Bot className="h-3.5 w-3.5" /> Ask the tutor</Link>
+              {canSee('progress') && (
+                <Link to="/portal/progress" className="btn-dark !py-2 text-[11px]">Progress tracker</Link>
+              )}
+              {canSee('results') && (
+                <Link to="/portal/results" className="btn-outline !py-2 text-[11px]">Results</Link>
+              )}
+              {canSee('attendance') && (
+                <Link to="/portal/attendance" className="btn-outline !py-2 text-[11px]">Attendance</Link>
+              )}
+              {canSee('fees') && (
+                <Link to="/portal/fees" className="btn-outline !py-2 text-[11px]">Fees</Link>
+              )}
             </div>
           </div>
 
@@ -378,17 +568,148 @@ export default function PortalDashboard() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    <Badge tone="gold">{row.points.balance} pts</Badge>
-                    <Badge tone="emerald">{row.badgeCount}/{badges.length} badges</Badge>
-                    {row.classRank > 0 && <Badge tone="sky">{ordinal(row.classRank)} in class</Badge>}
+                    {canSee('progress') && row.classRank > 0 && <Badge tone="sky">{ordinal(row.classRank)} in class</Badge>}
+                    {canSee('fees') && <Badge tone={statusTone(feeStatus(row.student))}>{feeStatus(row.student)}</Badge>}
                   </div>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
-                  <MiniStat label="Pending work" value={row.pendingAssignments.length} tone="red" />
-                  <MiniStat label="Reading" value={row.readingCount} tone="gold" />
-                  <MiniStat label="Quiz average" value={`${row.quizAverage}%`} tone="emerald" />
-                  <MiniStat label="Tutor" value="Ready" tone="ink" />
+                  <MiniStat label="Attendance" value={row.childAttendanceRate !== null ? `${row.childAttendanceRate}%` : '—'} tone="emerald" to={canSee('attendance') ? '/portal/attendance' : undefined} />
+                  <MiniStat label="Term average" value={row.termAverage !== null ? `${row.termAverage}%` : '—'} tone="gold" to={canSee('progress') ? '/portal/progress' : canSee('results') ? '/portal/results' : undefined} />
+                  <MiniStat label="Class position" value={row.classRank > 0 ? ordinal(row.classRank) : '—'} tone="ink" to={canSee('progress') ? '/portal/progress' : undefined} />
+                  <MiniStat label="Fee balance" value={naira(feeBalance(row.student))} tone={feeBalance(row.student) > 0 ? 'red' : 'emerald'} to={canSee('fees') ? '/portal/fees' : undefined} />
+                </div>
+
+                <div className="mt-3 rounded-lg bg-slate-50 p-2.5 text-[10px] leading-5 text-slate-500">
+                  {feeBalance(row.student) > 0 ? (
+                    <>
+                      <strong className="text-brand-ink">{naira(feeBalance(row.student))} fee balance</strong>
+                      {' · '}
+                      {row.student.feesTotal
+                        ? `${Math.min(100, Math.round((row.student.feesPaid / row.student.feesTotal) * 100))}% of session fees paid`
+                        : 'No fees billed yet'}
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-brand-ink">Fees cleared</strong>
+                      {' · '}
+                      {row.student.feesTotal ? '100% of session fees paid' : 'No fees billed yet'}
+                    </>
+                  )}
+                  {' · '}
+                  Attendance <strong className="text-brand-ink">{row.childAttendanceRate !== null ? `${row.childAttendanceRate}%` : '—'}</strong>
+                </div>
+
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-lg border border-black/5 p-2.5">
+                    <p className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                      <CalendarDays className="h-3 w-3" /> Today · {todayName}
+                    </p>
+                    {row.todaySlots.length ? (
+                      <ul className="mt-1 space-y-0.5">
+                        {row.todaySlots.map((slot) => (
+                          <li key={slot.id} className="flex items-center justify-between gap-2 text-[10px] text-slate-600">
+                            <span className="truncate font-semibold">{slot.start} · {slot.subject}</span>
+                            <span className="shrink-0 text-slate-400">{slot.room}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-[10px] text-slate-400">
+                        {todayName === 'Saturday' || todayName === 'Sunday'
+                          ? 'Weekend — no lessons scheduled.'
+                          : 'No lessons scheduled today.'}
+                      </p>
+                    )}
+                  </div>
+                  <div className="rounded-lg border border-black/5 p-2.5">
+                    <p className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                      <Award className="h-3 w-3" /> Results snapshot
+                    </p>
+                    <ul className="mt-1 space-y-0.5 text-[10px] text-slate-600">
+                      {row.termAverage !== null && (
+                        <li>Term average · <strong className="text-brand-ink">{row.termAverage}%</strong></li>
+                      )}
+                      {row.classRank > 0 && (
+                        <li>Class position · <strong className="text-brand-ink">{ordinal(row.classRank)}</strong></li>
+                      )}
+                      {row.childAttendanceRate !== null && (
+                        <li>Attendance · <strong className="text-brand-ink">{row.childAttendanceRate}%</strong></li>
+                      )}
+                      {row.termAverage === null && row.classRank <= 0 && row.childAttendanceRate === null && (
+                        <li className="text-slate-400">Published results will appear here.</li>
+                      )}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {familyLearning.length === 0 && (
+              <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-400">
+                Linked student profiles will appear here.
+              </p>
+            )}
+            {canSee('announcements') && (
+              <div className="rounded-xl border border-black/5 p-4">{announcementPanel}</div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Student daily learning hub — matches the parent portal card structure
+          but keeps the learner tools on the student account only. */}
+      {user.role === 'STUDENT' && familyHubVisible && (
+        <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-brand-ink">
+                <ListChecks className="h-4 w-4 text-brand-red" /> Today&apos;s learning
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Assignments, quizzes, CBTs, reading, points and the AI tutor for each child.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {canSee('assignments') && (
+                <Link to="/portal/assignments" className="btn-outline !py-2 text-[11px]">Assignments</Link>
+              )}
+              {canSee('quizzes') && (
+                <Link to="/portal/quiz" className="btn-outline !py-2 text-[11px]">Weekly quiz</Link>
+              )}
+              {canSee('lms') && (
+                <Link to="/portal/lms?type=CBT" className="btn-outline !py-2 text-[11px]">CBT</Link>
+              )}
+              {canSee('tutor') && (
+                <Link to="/portal/tutor" className="btn-dark !py-2 text-[11px]"><Bot className="h-3.5 w-3.5" /> Ask the tutor</Link>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 lg:grid-cols-2">
+            {familyLearning.map((row) => (
+              <div key={row.student.id} className="rounded-xl border border-black/5 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-gold/20 text-[11px] font-extrabold text-brand-gold-dark">
+                      {row.student.firstName[0]}{row.student.surname[0]}
+                    </span>
+                    <div>
+                      <p className="text-[12px] font-bold text-brand-ink">{row.student.firstName} {row.student.surname}</p>
+                      <p className="text-[10px] text-slate-400">{row.student.className}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {canSee('achievements') && <Badge tone="gold">{row.points.balance} pts</Badge>}
+                    {canSee('achievements') && <Badge tone="emerald">{row.badgeCount}/{badges.length} badges</Badge>}
+                    {canSee('progress') && row.classRank > 0 && <Badge tone="sky">{ordinal(row.classRank)} in class</Badge>}
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+                  <MiniStat label="Pending work" value={row.pendingAssignments.length} tone="red" to={canSee('assignments') ? '/portal/assignments' : undefined} />
+                  <MiniStat label="Reading" value={row.readingCount} tone="gold" to={canSee('reading') ? '/portal/reading' : undefined} />
+                  <MiniStat label="Quiz average" value={`${row.quizAverage}%`} tone="emerald" to={canSee('quizzes') ? '/portal/quiz' : undefined} />
+                  <MiniStat label="Tutor" value={canSee('tutor') ? 'Ready' : '—'} tone="ink" to={canSee('tutor') ? '/portal/tutor' : undefined} />
                 </div>
 
                 <div className="mt-3 rounded-lg bg-slate-50 p-2.5 text-[10px] leading-5 text-slate-500">
@@ -454,131 +775,17 @@ export default function PortalDashboard() {
                 Linked student profiles will appear here.
               </p>
             )}
+            {canSee('announcements') && (
+              <div className="rounded-xl border border-black/5 p-4">{announcementPanel}</div>
+            )}
           </div>
         </section>
       )}
 
-      {(isFamily || canSee('fees') || canSee('students')) && (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          {/* Fee collection chart - only for roles that manage or pay fees */}
-          {canSee('fees') && (
-            <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm xl:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold text-brand-ink">Fee collection trend</h2>
-                  <p className="mt-0.5 text-xs text-slate-400">Recorded payments by month</p>
-                </div>
-                <Link to="/portal/fees" className="link-underline text-xs">
-                  View fees <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-              <div className="mt-5 h-[240px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={collectionData} barSize={38} margin={{ top: 5, right: 8, left: -18, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
-                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                    <YAxis
-                      tick={{ fontSize: 11, fill: '#94a3b8' }}
-                      axisLine={false}
-                      tickLine={false}
-                      tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`}
-                    />
-                    <Tooltip
-                      formatter={(value) => [naira(Number(value)), 'Collected']}
-                      contentStyle={{ borderRadius: 12, border: '1px solid rgba(0,0,0,0.06)', fontSize: 12 }}
-                    />
-                    <Bar dataKey="collected" fill="#EE0101" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </section>
-          )}
-
-          {/* Enrollment split */}
-          {(isFamily || canSee('students')) && (
-            <section
-              className={cn(
-                'rounded-2xl border border-black/5 bg-white p-5 shadow-sm',
-                !canSee('fees') && 'xl:col-span-3',
-              )}
-            >
-              <h2 className="text-sm font-bold text-brand-ink">Enrollment by class</h2>
-              <p className="mt-0.5 text-xs text-slate-400">Active students in {divisionName(activeDivision)}</p>
-              <div className="mt-2 h-[190px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={enrollmentData} dataKey="value" nameKey="name" innerRadius={52} outerRadius={74} paddingAngle={3} strokeWidth={0}>
-                      {enrollmentData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid rgba(0,0,0,0.06)', fontSize: 12 }} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="space-y-2">
-                {enrollmentData.map((d) => (
-                  <div key={d.name} className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-2 text-slate-500">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: d.color }} />
-                      {d.name}
-                    </span>
-                    <span className="font-bold text-brand-ink">{d.value}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
-      )}
-
+      {user.role !== 'STUDENT' && user.role !== 'PARENT' && (
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         {/* Role-specific main list */}
-        {isFamily ? (
-          <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm xl:col-span-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-brand-ink">
-                {user.role === 'PARENT' ? 'My children' : 'My learning'}
-              </h2>
-              <Link to="/portal/results" className="link-underline text-xs">
-                Results <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-            <div className="mt-4 space-y-3">
-              {scopedStudents.map((s) => (
-                <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/5 p-4">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-gold/20 text-sm font-extrabold text-brand-gold-dark">
-                      {s.firstName[0]}
-                      {s.surname[0]}
-                    </span>
-                    <div>
-                      <p className="text-sm font-bold text-brand-ink">
-                        {s.firstName} {s.surname}
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        {s.className} · {divisionName(s.division)}
-                      </p>
-                    </div>
-                  </div>
-                  {familyCanSeeFees ? (
-                    <div className="flex items-center gap-3">
-                      <Badge tone={statusTone(feeStatus(s))}>{feeStatus(s)}</Badge>
-                      <span className="text-xs font-bold text-brand-ink">{naira(feeBalance(s))}</span>
-                      <Link to="/portal/fees" className="text-[11px] font-bold text-brand-red hover:underline">
-                        Fees
-                      </Link>
-                    </div>
-                  ) : (
-                    <Link to="/portal/results" className="text-[11px] font-bold text-brand-red hover:underline">
-                      View results
-                    </Link>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        ) : user.role === 'LIBRARIAN' ? (
+        {user.role === 'LIBRARIAN' && canSee('library') ? (
           <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm xl:col-span-2">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-brand-ink">Library at a glance</h2>
@@ -592,10 +799,14 @@ export default function PortalDashboard() {
                 { label: 'Copies available', value: resources.reduce((n, r) => n + r.available, 0) },
                 { label: 'Digital resources', value: resources.filter((r) => r.type === 'E-book' || r.type === 'Video').length },
               ].map((item) => (
-                <div key={item.label} className="rounded-xl bg-slate-50 p-4">
+                <Link
+                  key={item.label}
+                  to="/portal/library"
+                  className="rounded-xl bg-slate-50 p-4 transition-colors hover:bg-white hover:ring-1 hover:ring-brand-red/20"
+                >
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{item.label}</p>
                   <p className="mt-1 font-display text-2xl font-bold text-brand-ink">{item.value}</p>
-                </div>
+                </Link>
               ))}
             </div>
             <Link to="/portal/library" className="btn-dark mt-4 w-full !py-2.5 text-[13px]">
@@ -625,9 +836,9 @@ export default function PortalDashboard() {
                   {scopedApplications.slice(0, 5).map((a) => (
                     <tr key={a.id} className="border-b border-black/5 last:border-0">
                       <td className="py-2.5 pr-3">
-                        <span className="font-bold text-brand-ink">
+                        <Link to="/portal/admissions" className="font-bold text-brand-ink hover:text-brand-red hover:underline">
                           {a.firstName} {a.surname}
-                        </span>
+                        </Link>
                         <span className="block text-[10px] text-slate-400">{a.reference}</span>
                       </td>
                       <td className="py-2.5 pr-3 text-slate-500">{a.classApplyingFor}</td>
@@ -661,7 +872,11 @@ export default function PortalDashboard() {
             </div>
             <div className="mt-4 space-y-2">
               {scopedStudents.slice(0, 5).map((s) => (
-                <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/5 px-4 py-3">
+                <Link
+                  key={s.id}
+                  to="/portal/fees"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/5 px-4 py-3 transition-colors hover:bg-slate-50"
+                >
                   <div>
                     <p className="text-sm font-semibold text-brand-ink">{s.firstName} {s.surname}</p>
                     <p className="text-[11px] text-slate-400">{s.className}</p>
@@ -670,11 +885,11 @@ export default function PortalDashboard() {
                     <Badge tone={statusTone(feeStatus(s))}>{feeStatus(s)}</Badge>
                     <span className="text-xs font-bold text-brand-ink">{naira(feeBalance(s))}</span>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           </section>
-        ) : canSee('attendance') ? (
+        ) : canSee('assignments') ? (
           <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm xl:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-brand-ink">Marking queue</h2>
@@ -690,7 +905,11 @@ export default function PortalDashboard() {
                   const student = students.find((item) => item.id === submission.studentId);
                   const assignment = assignments.find((item) => item.id === submission.assignmentId);
                   return (
-                    <div key={submission.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/5 px-4 py-3">
+                    <Link
+                      key={submission.id}
+                      to="/portal/assignments"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/5 px-4 py-3 transition-colors hover:bg-slate-50"
+                    >
                       <div>
                         <p className="text-sm font-semibold text-brand-ink">
                           {student ? `${student.firstName} ${student.surname}` : 'Student'}
@@ -698,7 +917,7 @@ export default function PortalDashboard() {
                         <p className="text-[11px] text-slate-400">{assignment?.title ?? 'Assignment'}</p>
                       </div>
                       <Badge tone="amber">Awaiting mark</Badge>
-                    </div>
+                    </Link>
                   );
                 })}
               {submissions.filter((submission) => scopedIds.has(submission.studentId) && submission.score === undefined).length === 0 && (
@@ -719,30 +938,13 @@ export default function PortalDashboard() {
         )}
 
         {/* Announcements */}
-        <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-brand-ink">
-              <Megaphone className="h-4 w-4 text-brand-red" /> Announcements
-            </h2>
-            <Link to="/portal/announcements" className="text-[11px] font-bold text-brand-red hover:underline">
-              View all
-            </Link>
-          </div>
-          <div className="mt-4 space-y-3">
-            {visibleAnnouncements.map((a) => (
-              <Link key={a.id} to="/portal/announcements" className="block rounded-xl border border-black/5 p-3 transition-colors hover:bg-slate-50">
-                <p className="text-[12px] font-bold leading-5 text-brand-ink">{a.title}</p>
-                <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                  {new Date(a.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · {a.audience}
-                </p>
-              </Link>
-            ))}
-            {visibleAnnouncements.length === 0 && (
-              <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-400">No announcements yet.</p>
-            )}
-          </div>
-        </section>
+        {canSee('announcements') && (
+          <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-sm">
+            {announcementPanel}
+          </section>
+        )}
       </div>
+      )}
 
 
     </div>
@@ -753,10 +955,12 @@ function MiniStat({
   label,
   value,
   tone,
+  to,
 }: {
   label: string;
   value: string | number;
   tone: 'red' | 'gold' | 'emerald' | 'ink';
+  to?: string;
 }) {
   const toneClass =
     tone === 'red'
@@ -766,11 +970,22 @@ function MiniStat({
         : tone === 'emerald'
           ? 'text-emerald-600'
           : 'text-brand-ink';
-  return (
-    <div className="rounded-lg bg-slate-50 px-2.5 py-2">
+  const body = (
+    <>
       <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
       <p className={cn('mt-0.5 text-sm font-bold', toneClass)}>{value}</p>
-    </div>
+    </>
   );
+  if (to) {
+    return (
+      <Link
+        to={to}
+        className="rounded-lg bg-slate-50 px-2.5 py-2 transition-colors hover:bg-white hover:ring-1 hover:ring-brand-red/20"
+      >
+        {body}
+      </Link>
+    );
+  }
+  return <div className="rounded-lg bg-slate-50 px-2.5 py-2">{body}</div>;
 }
 

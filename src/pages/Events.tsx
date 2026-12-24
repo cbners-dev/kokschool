@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+﻿import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui/Icon';
 import { PageHero } from '@/components/ui/PageHero';
 import { Reveal } from '@/components/ui/Reveal';
@@ -24,7 +24,7 @@ export default function EventsPage() {
         </Link>
       </PageHero>
 
-      <section className="py-14 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site max-w-4xl">
           <Reveal>
             <SectionHeading
@@ -73,7 +73,7 @@ export default function EventsPage() {
             )}
           </div>
 
-          <div className="mt-10 rounded-2xl bg-brand-cream p-6 text-center">
+          <div className="mt-8 rounded-2xl bg-brand-cream p-6 text-center">
             <h3 className="font-display text-lg font-bold text-brand-ink">Need the full term calendar?</h3>
             <p className="mx-auto mt-2 max-w-lg text-[13px] leading-6 text-slate-600">
               Parents can view term dates, examination schedules and announcements in the Parent Portal.

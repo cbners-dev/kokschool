@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowRight,
+  ArrowUp,
   Award,
   BookOpen,
   Briefcase,
@@ -42,6 +43,7 @@ import {
 
 const icons: Record<string, LucideIcon> = {
   ArrowRight,
+  ArrowUp,
   Award,
   BookOpen,
   Briefcase,

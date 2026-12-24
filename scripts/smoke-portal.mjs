@@ -197,7 +197,7 @@ try {
       amountCells: rows.map((row) => row.children[3]?.textContent?.trim()).filter(Boolean),
     };
   })()`);
-  check('admin sees the fee schedule', admin.rows >= 10, `${admin.rows} rows`);
+  check('admin sees the active-division fee schedule', admin.rows >= 5, `${admin.rows} rows`);
   check('seeded categories render', admin.hasTuition && admin.hasExam && admin.hasLevy);
   check('admin can add categories', admin.hasNew);
   check('sidebar exposes Fee Categories', admin.navLink);
@@ -273,7 +273,7 @@ try {
       hasEdit: [...document.querySelectorAll('button')].some((b) => (b.getAttribute('aria-label') ?? '').startsWith('Edit ')),
     };
   })()`);
-  check('registrar can view the schedule', registrar.rows >= 10, `${registrar.rows} rows`);
+  check('registrar can view the active-division schedule', registrar.rows >= 5, `${registrar.rows} rows`);
   check('registrar is marked view only', registrar.viewOnly);
   check('registrar cannot add categories', !registrar.hasNew);
   check('registrar cannot edit categories', !registrar.hasEdit);

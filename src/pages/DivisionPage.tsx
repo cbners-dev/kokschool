@@ -30,7 +30,7 @@ export function DivisionPage({ slug }: { slug: DivisionDetail['slug'] }) {
       </PageHero>
 
       {/* Welcome + overview */}
-      <section className="py-16 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site grid gap-10 lg:grid-cols-[1.1fr_0.9fr]">
           <Reveal>
             <div>
@@ -74,7 +74,7 @@ export function DivisionPage({ slug }: { slug: DivisionDetail['slug'] }) {
       </section>
 
       {/* Overview */}
-      <section className="bg-brand-cream/60 py-16 sm:py-20">
+      <section className="bg-brand-cream/60 py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <SectionHeading eyebrow="About the school" title={`Inside ${d.shortName}`} />
@@ -95,7 +95,7 @@ export function DivisionPage({ slug }: { slug: DivisionDetail['slug'] }) {
       </section>
 
       {/* Curriculum */}
-      <section className="py-16 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <SectionHeading
@@ -130,7 +130,7 @@ export function DivisionPage({ slug }: { slug: DivisionDetail['slug'] }) {
       </section>
 
       {/* Approach */}
-      <section className="bg-brand-ink py-16 text-white sm:py-24">
+      <section className="bg-brand-ink py-12 text-white sm:py-16">
         <div className="container-site">
           <Reveal>
             <SectionHeading
@@ -140,7 +140,7 @@ export function DivisionPage({ slug }: { slug: DivisionDetail['slug'] }) {
               intro="We combine strong teaching with practical experience, pastoral care and modern tools to help every learner succeed."
             />
           </Reveal>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {d.approach.map((a, i) => (
               <Reveal key={a.title} delay={i * 0.05}>
                 <div className="h-full rounded-2xl border border-white/10 bg-white/5 p-6 transition-colors hover:border-brand-gold/40">
@@ -157,7 +157,7 @@ export function DivisionPage({ slug }: { slug: DivisionDetail['slug'] }) {
       </section>
 
       {/* Co-curricular + assessment/facilities */}
-      <section className="py-16 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site grid gap-10 lg:grid-cols-2">
           <Reveal>
             <SectionHeading eyebrow="Beyond the classroom" title="Co-curricular life" />
@@ -183,7 +183,7 @@ export function DivisionPage({ slug }: { slug: DivisionDetail['slug'] }) {
           </Reveal>
         </div>
 
-        <div className="container-site mt-14">
+        <div className="container-site mt-10">
           <Reveal>
             <SectionHeading eyebrow="Facilities" title="A learning environment built for success" />
           </Reveal>
@@ -201,7 +201,7 @@ export function DivisionPage({ slug }: { slug: DivisionDetail['slug'] }) {
       </section>
 
       {/* CTA */}
-      <section className="pb-20">
+      <section className="pb-10 sm:pb-14">
         <div className="container-site">
           <Reveal>
             <div className="relative overflow-hidden rounded-[2rem] bg-brand-cream px-6 py-12 sm:px-12">

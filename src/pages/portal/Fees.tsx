@@ -1,7 +1,8 @@
-﻿import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CreditCard, Download, FileText, Loader2, Printer, Receipt, Search, Tags, Wallet } from 'lucide-react';
+import { AlertCircle, BarChart3, ClipboardCheck, Clock, CreditCard, Download, FileText, Loader2, Paperclip, Printer, Receipt, Search, Tags, Wallet } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useEntitlementStore } from '@/store/useEntitlementStore';
 import {
   currentTerm,
   divisionName,
@@ -11,34 +12,79 @@ import {
   naira,
   useDataStore,
   type DivisionKey,
+  type ManualPaymentMethod,
   type Payment,
   type Student,
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
-import { canManage } from '@/lib/access';
+import { PaymentSuccessOverlay, type PaymentSuccessState } from '@/components/portal/PaymentSuccessOverlay';
+import { canAccessFeature, canManage } from '@/lib/access';
+import { approvalActor } from '@/lib/paymentApproval';
 import { useActiveDivision } from '@/lib/division';
 import { cn } from '@/lib/cn';
-import { refreshData } from '@/lib/dataSync';
-import { isPaystackConfigured, makePaymentReference, resolvePaystackPublicKey, startPaystackCheckout } from '@/lib/payments';
+import { flushDataNow, refreshData } from '@/lib/dataSync';
+import { makePaymentReference, resolveSchoolPaystackPublicKey, startPaystackCheckout, type SchoolFeePaymentConfig } from '@/lib/payments';
+import {
+  openPaymentEvidence,
+  paymentEvidenceError,
+  uploadPaymentEvidence,
+  type UploadedPaymentEvidence,
+} from '@/lib/paymentEvidence';
 import { supabase } from '@/lib/supabase';
+import { school } from '@/data/school';
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function PortalFees() {
   const user = useAuthStore((s) => s.user);
+  const features = useEntitlementStore((s) => s.features);
   const { division: activeDivision, canSwitch } = useActiveDivision();
-  const { students, payments, recordPayment, paymentPublicConfig, feeCategories } = useDataStore();
+  const { students, payments, paymentApprovals, recordPayment, submitPaymentApproval, paymentPublicConfig, feeCategories, platformSettings } = useDataStore();
   const [search, setSearch] = useState('');
   const [payFor, setPayFor] = useState<Student | null>(null);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<Payment['method']>('Paystack');
-  const [term, setTerm] = useState(currentTerm);
+  const defaultTerm = platformSettings?.currentTerm || currentTerm || 'First Term';
+  const [term, setTerm] = useState(defaultTerm);
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [payNotice, setPayNotice] = useState<string | null>(null);
+  const [success, setSuccess] = useState<PaymentSuccessState | null>(null);
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [evidenceOpenError, setEvidenceOpenError] = useState<string | null>(null);
+  const [posTerminal, setPosTerminal] = useState('');
   const isFamily = user?.role === 'PARENT' || user?.role === 'STUDENT';
   const canRecord = canManage(user?.role, 'fees');
   const canEditCategories = canManage(user?.role, 'fee-categories');
-  const paystackReady = isPaystackConfigured(paymentPublicConfig);
-  const paystackPublicKey = resolvePaystackPublicKey(paymentPublicConfig);
+  const [schoolPayConfig, setSchoolPayConfig] = useState<SchoolFeePaymentConfig | null>(null);
+  const payForId = payFor?.id ?? null;
+
+  // Pupil fee checkout uses the campus Paystack account managed by the
+  // platform owner (Owner -> Paystack Setup -> School Paystack accounts).
+  useEffect(() => {
+    if (!supabase || !payForId || !isFamily) {
+      setSchoolPayConfig(null);
+      return;
+    }
+    let active = true;
+    void supabase
+      .rpc('school_fee_payment_config', { p_student_id: payForId })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          console.warn('[payments] school fee config lookup failed:', error.message);
+          setSchoolPayConfig(null);
+          return;
+        }
+        setSchoolPayConfig((data as SchoolFeePaymentConfig | null) ?? null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [payForId, isFamily]);
+
+  const paystackPublicKey = resolveSchoolPaystackPublicKey(schoolPayConfig, paymentPublicConfig);
+  const paystackReady = Boolean(paystackPublicKey);
 
 
 
@@ -69,6 +115,13 @@ export default function PortalFees() {
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 
   const arrears = scoped.filter((s) => feeBalance(s) > 0).sort((a, b) => feeBalance(b) - feeBalance(a));
+  const scopedApprovalIds = new Set(scoped.map((s) => s.id));
+  const scopedApprovals = paymentApprovals
+    .filter((a) => scopedApprovalIds.has(a.studentId))
+    .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1));
+  const pendingApprovalCount = paymentApprovals.filter(
+    (a) => a.status === 'Pending' && a.division === activeDivision,
+  ).length;
 
   const byClass = useMemo(() => {
     const map = new Map<string, { division: DivisionKey; className: string; students: number; billed: number; paid: number; outstanding: number }>();
@@ -124,9 +177,12 @@ export default function PortalFees() {
     setPayFor(student);
     setAmount(String(feeBalance(student) || student.feesTotal));
     setMethod('Paystack');
-    setTerm(currentTerm);
+    setTerm(defaultTerm);
     setPayError(null);
     setPayNotice(null);
+    setEvidenceFile(null);
+    setEvidenceOpenError(null);
+    setPosTerminal('');
   };
 
   const submitPayment = async (e: React.FormEvent) => {
@@ -137,21 +193,183 @@ export default function PortalFees() {
       setPayError('Enter a valid amount.');
       return;
     }
-
-    // Staff record confirmed/offline payments directly in the ledger.
-    if (!isFamily) {
-      // @ts-ignore - categoryId/categoryName added to recordPayment param type
-      const student = students.find((s) => s.id === payFor.id);
-      const cat = feeCategories.find((c) => c.division === student?.division && c.isActive);
-      recordPayment({ studentId: payFor.id, amount: value, method, term, // @ts-ignore - categoryId/categoryName added to recordPayment param type
-categoryId: cat?.id, categoryName: cat?.name });
-      setPayFor(null);
-      setAmount('');
-      setPayNotice('Payment recorded and the balance was updated.');
+    // Staff-recorded (offline) payments and family manual requests require a
+    // real evidence upload. Card payments go through Paystack checkout instead
+    // and are verified server-side.
+    if (method !== 'Paystack' && !evidenceFile) {
+      setPayError('Attach payment evidence (receipt, transfer screenshot or similar) before continuing.');
+      return;
+    }
+    if (evidenceFile) {
+      const evidenceProblem = paymentEvidenceError(evidenceFile);
+      if (evidenceProblem) {
+        setPayError(evidenceProblem);
+        return;
+      }
+    }
+    // POS payments require a terminal identifier.
+    if (!isFamily && method === 'POS' && !posTerminal.trim()) {
+      setPayError('Enter the POS terminal id for this payment.');
       return;
     }
 
-    // Families pay online; the server verifies before anything is recorded.
+    // Staff record confirmed/offline payments directly in the ledger. Paystack
+    // is never recorded here: it must open real checkout and be verified by the
+    // server, otherwise a balance could rise without any card being charged.
+    if (!isFamily && method !== 'Paystack') {
+      const evidenceToUpload = evidenceFile as File;
+      const startedAt = Date.now();
+      setPaying(true);
+      setPayError(null);
+      try {
+        const reference = makePaymentReference('KOK-FEE');
+        let uploadedEvidence: UploadedPaymentEvidence;
+        try {
+          uploadedEvidence = await uploadPaymentEvidence({
+            file: evidenceToUpload,
+            studentId: payFor.id,
+            reference,
+          });
+        } catch (uploadError) {
+          setPayError(
+            uploadError instanceof Error
+              ? uploadError.message
+              : 'Could not upload the payment evidence. Please try again.',
+          );
+          return;
+        }
+
+        const student = students.find((s) => s.id === payFor.id);
+        const cat =
+          feeCategories.find(
+            (c) => c.division === student?.division && c.isActive && c.type === 'tuition',
+          ) ?? feeCategories.find((c) => c.division === student?.division && c.isActive);
+        recordPayment({
+          studentId: payFor.id,
+          amount: value,
+          method,
+          term,
+          reference,
+          categoryId: cat?.id,
+          categoryName: cat?.name,
+          evidenceName: uploadedEvidence.name,
+          evidencePath: uploadedEvidence.path,
+          evidenceMime: uploadedEvidence.mimeType,
+          evidenceSize: uploadedEvidence.size,
+          terminalId: method === 'POS' ? posTerminal.trim() || undefined : undefined,
+          recordedBy: user?.name ?? 'School office',
+        });
+
+        // Wait for the write so the balance change is visible everywhere.
+        const ok = supabase ? await flushDataNow() : true;
+        if (supabase) await refreshData(user?.id);
+        await wait(Math.max(0, 650 - (Date.now() - startedAt)));
+        if (!ok) {
+          setPayError(
+            'The payment was recorded on this device, but the cloud write failed. It will retry automatically.',
+          );
+          return;
+        }
+
+        const updated = useDataStore.getState().students.find((s) => s.id === payFor.id);
+        const remaining = updated ? feeBalance(updated) : Math.max(0, feeBalance(payFor) - value);
+        const notice =
+          remaining > 0
+            ? `${naira(value)} received from ${fullName(payFor)}. Remaining balance: ${naira(remaining)}.`
+            : `${naira(value)} received from ${fullName(payFor)}. The bill is now fully settled.`;
+        setPayFor(null);
+        setAmount('');
+        setPayNotice(notice);
+        setSuccess({
+          title: 'Payment recorded',
+          amount: value,
+          reference,
+          message: notice,
+          detail: 'Refreshing the portal to load the updated balance and daily collection records…',
+        });
+      } finally {
+        setPaying(false);
+      }
+      return;
+    }
+
+    // Families submit manual (bank transfer / cash) payments for approval by
+    // any authorised staff account. Nothing reaches the ledger until the first
+    // approval is recorded. Evidence must be uploaded first.
+    if (isFamily && method !== 'Paystack') {
+      const evidenceToUpload = evidenceFile;
+      if (!evidenceToUpload) {
+        setPayError('Attach payment evidence (receipt, transfer screenshot or similar) before submitting.');
+        return;
+      }
+      if (!supabase) {
+        setPayError('Manual payment requests need the school portal to be connected. Please contact the school office.');
+        return;
+      }
+      const startedAt = Date.now();
+      setPaying(true);
+      setPayError(null);
+      try {
+        const reference = makePaymentReference('KOK-REQ');
+        let uploadedEvidence: UploadedPaymentEvidence;
+        try {
+          uploadedEvidence = await uploadPaymentEvidence({
+            file: evidenceToUpload,
+            studentId: payFor.id,
+            reference,
+          });
+        } catch (uploadError) {
+          setPayError(
+            uploadError instanceof Error
+              ? uploadError.message
+              : 'Could not upload the payment evidence. Please try again.',
+          );
+          return;
+        }
+        const approval = submitPaymentApproval({
+          studentId: payFor.id,
+          amount: value,
+          method: method as ManualPaymentMethod,
+          term,
+          reference,
+          evidenceName: uploadedEvidence.name,
+          evidencePath: uploadedEvidence.path,
+          evidenceMime: uploadedEvidence.mimeType,
+          evidenceSize: uploadedEvidence.size,
+          submittedBy: user?.name ?? 'Parent / Guardian',
+          submittedByEmail: user?.email,
+          submittedByRole: user?.role,
+        });
+        if (!approval) {
+          setPayError('Could not create a payment request for this student.');
+          return;
+        }
+        const ok = await flushDataNow();
+        if (supabase) await refreshData(user?.id);
+        await wait(Math.max(0, 650 - (Date.now() - startedAt)));
+        if (!ok) {
+          setPayError(
+            'The payment request was saved on this device, but the cloud write failed. It will retry automatically.',
+          );
+          return;
+        }
+        const studentName = fullName(payFor);
+        setPayFor(null);
+        setAmount('');
+        setEvidenceFile(null);
+        setSuccess({
+          title: 'Payment request submitted',
+          amount: value,
+          reference,
+          message: `${studentName}: ${naira(value)} ${method.toLowerCase()} is now awaiting approval from any authorised staff account. It will appear in payments and the fee balance once approved.`,
+          detail: 'Refreshing the portal to load your pending request…',
+        });
+      } finally {
+        setPaying(false);
+      }
+      return;
+    }
+
     if (method !== 'Paystack') {
       setPayError('Online checkout uses Paystack. For bank transfer or cash, please pay at the school office so it can be confirmed and receipted.');
       return;
@@ -160,20 +378,49 @@ categoryId: cat?.id, categoryName: cat?.name });
       setPayError('Online payments need the school portal to be connected. Please contact the school office.');
       return;
     }
-    if (!paystackReady) {
-      setPayError('Online card payments are not configured yet. Please contact the school office to pay by transfer or at the bursary.');
-      return;
+    const evidenceToUpload = evidenceFile;
+    if (evidenceToUpload) {
+      const evidenceProblem = paymentEvidenceError(evidenceToUpload);
+      if (evidenceProblem) {
+        setPayError(evidenceProblem);
+        return;
+      }
     }
 
     setPaying(true);
     setPayError(null);
+    let paymentReference = '';
     try {
+      // Re-read the campus checkout config right before opening Paystack so a
+      // key saved by the owner a moment ago is picked up without a page reload.
+      let checkoutPublicKey = paystackPublicKey;
+      if (payFor.id) {
+        const { data: freshConfig, error: configError } = await supabase.rpc('school_fee_payment_config', {
+          p_student_id: payFor.id,
+        });
+        if (configError) {
+          console.warn('[payments] school fee config lookup failed:', configError.message);
+        } else {
+          checkoutPublicKey = resolveSchoolPaystackPublicKey(
+            (freshConfig as SchoolFeePaymentConfig | null) ?? null,
+            paymentPublicConfig,
+          );
+        }
+      }
+      if (!checkoutPublicKey) {
+        setPayError('Online card payments are not configured yet. Please contact the school office to pay by transfer or at the bursary.');
+        return;
+      }
       const reference = makePaymentReference('KOK-FEE');
+      paymentReference = reference;
+      const checkoutEmail =
+        (isFamily ? user?.email : payFor.guardianEmail || user?.email) ||
+        'parent@kingofkings.sch.ng';
       const result = await startPaystackCheckout({
-        email: user?.email ?? 'parent@kingofkings.sch.ng',
+        email: checkoutEmail,
         amountNaira: value,
         reference,
-        publicKey: paystackPublicKey,
+        publicKey: checkoutPublicKey,
         metadata: {
           studentId: payFor.id,
           studentName: fullName(payFor),
@@ -192,15 +439,66 @@ categoryId: cat?.id, categoryName: cat?.name });
         return;
       }
 
+      // The Paystack popup can stay open long enough for the Supabase JWT to
+      // expire. Refresh before invoking so verification never fails with 401.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const session = sessionData.session;
+      if (!session || (session.expires_at && session.expires_at * 1000 <= Date.now() + 30_000)) {
+        const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
+        if (refreshError || !refreshed.session) {
+          throw new Error('Your session expired before confirmation. Please sign in again and retry with the same reference.');
+        }
+      }
+
+      // Upload any chosen evidence before server verification so the recorded
+      // payment carries its private storage path. A failed upload must never
+      // stop a successful Paystack charge from being verified and receipted.
+      let uploadedEvidence: UploadedPaymentEvidence | null = null;
+      let evidenceUploadWarning = '';
+      if (evidenceToUpload) {
+        try {
+          uploadedEvidence = await uploadPaymentEvidence({
+            file: evidenceToUpload,
+            studentId: payFor.id,
+            reference: result.reference,
+          });
+        } catch (uploadError) {
+          console.warn('[payments] evidence upload failed; confirming payment without it:', uploadError);
+          evidenceUploadWarning =
+            uploadError instanceof Error
+              ? uploadError.message
+              : 'The payment evidence could not be uploaded.';
+        }
+      }
+
       const { data, error } = await supabase.functions.invoke('verify-payment', {
-        body: { reference: result.reference, studentId: payFor.id, term },
+        body: {
+          reference: result.reference,
+          studentId: payFor.id,
+          term,
+          evidenceName: uploadedEvidence?.name,
+          evidencePath: uploadedEvidence?.path,
+        },
       });
       if (error || !data?.ok) {
-        const message =
+        let message =
           (data as { detail?: string; error?: string } | null)?.detail ??
           (data as { error?: string } | null)?.error ??
           error?.message ??
           'The payment could not be confirmed yet.';
+        const context = (error as { context?: Response } | null)?.context;
+        if (context) {
+          try {
+            const body = (await context.clone().json()) as { detail?: string; error?: string };
+            message = body.detail ?? body.error ?? message;
+          } catch {
+            const raw = await context.clone().text();
+            if (raw) message = raw.slice(0, 200);
+          }
+        }
+        if (message === 'unauthorized') {
+          message = 'Your session expired before confirmation. Please sign in again and retry with the same reference.';
+        }
         setPayError(`${message} If you were debited, contact the school office with reference ${result.reference}.`);
         return;
       }
@@ -208,44 +506,81 @@ categoryId: cat?.id, categoryName: cat?.name });
       await refreshData(user?.id);
       setPayFor(null);
       setAmount('');
-      setPayNotice(`Payment confirmed. Reference: ${result.reference}. A receipt is available below.`);
+      setEvidenceFile(null);
+      const notice = evidenceUploadWarning
+        ? `Payment confirmed. Reference: ${result.reference}. A receipt is available below. Payment evidence was not uploaded (${evidenceUploadWarning}) Please send it to the school office.`
+        : `Payment confirmed. Reference: ${result.reference}. A receipt is available below.`;
+      setPayNotice(notice);
+      setSuccess({
+        title: 'Payment confirmed',
+        amount: value,
+        reference: result.reference,
+        message: notice,
+        detail: 'Refreshing the portal to load the confirmed receipt and daily collection records…',
+      });
     } catch (error) {
-      setPayError(error instanceof Error ? error.message : 'The payment could not be completed.');
+      const message = error instanceof Error ? error.message : 'The payment could not be completed.';
+      setPayError(`${message} If you were debited, contact the school office with reference ${paymentReference}.`);
     } finally {
       setPaying(false);
     }
   };
 
+  const viewEvidencePath = async (path?: string) => {
+    if (!path) return;
+    setEvidenceOpenError(null);
+    try {
+      await openPaymentEvidence(path);
+    } catch (error) {
+      setEvidenceOpenError(
+        error instanceof Error ? error.message : 'Could not open the payment evidence.',
+      );
+    }
+  };
+
+  const viewEvidence = (payment: Payment) => viewEvidencePath(payment.evidencePath);
+
   const printReceipt = (payment: Payment, student?: Student) => {
-    const win = window.open('', '_blank', 'width=680,height=760');
+    const win = window.open('', '_blank', 'width=480,height=640');
     if (!win) return;
+    const logoUrl = window.location.origin + '/brand/kok-logo-256.png';
+    const recordedAt = payment.recordedAt ?? payment.verifiedAt;
     win.document.write(`<!doctype html><html><head><meta charset="utf-8" /><title>Receipt ${payment.reference}</title>
       <style>
+        @page { margin: 6mm; }
         body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4;margin:0;padding:32px;color:#111}
-        .card{max-width:560px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e6e6e6}
-        .head{background:#0b0b0f;color:#fff;padding:24px 28px}
-        .head h1{margin:0;font-size:17px}
+        .card{max-width:460px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e6e6e6}
+        .head{background:#0b0b0f;color:#fff;padding:18px 20px;display:flex;gap:16px;align-items:center}
+        .head img{width:64px;height:64px;border-radius:8px}
+        .head h1{margin:0;font-size:17px;white-space:nowrap}
         .head p{margin:4px 0 0;font-size:11px;letter-spacing:2px;color:#FED104;text-transform:uppercase}
-        .body{padding:28px}
-        .amount{font-size:28px;font-weight:bold;color:#B80000;margin:6px 0 18px}
-        table{width:100%;border-collapse:collapse;font-size:13px}
-        td{padding:8px 0;border-bottom:1px solid #f0f0f0}
+        .receipt-tag{text-align:center;color:#fff}
+        .addr{margin-top:6px;font-size:11px;color:#FED104;text-align:center}
+        .body{padding:20px}
+        .amount{font-size:24px;font-weight:bold;color:#B80000;margin:6px 0 18px}
+        table{width:100%;border-collapse:collapse;font-size:12px}
+        td{padding:6px 0;border-bottom:1px solid #f0f0f0}
         td:last-child{text-align:right;font-weight:bold}
-        .foot{padding:18px 28px;background:#FFFBEA;font-size:11px;color:#777}
+        .foot{padding:18px 20px;background:#FFFBEA;font-size:11px;color:#777}
         .stamp{margin-top:20px;display:inline-block;border:2px solid #0f9d58;color:#0f9d58;padding:4px 12px;border-radius:6px;font-weight:bold;font-size:12px;letter-spacing:1px}
       </style></head><body>
       <div class="card">
-        <div class="head"><h1>King of Kings International City Schools</h1><p>Official fee receipt</p></div>
+        <div class="head"><img src="${logoUrl}" alt="King of Kings crest" /><div><h1>King of Kings International City Schools</h1><p class="receipt-tag">Official fee receipt</p><p class="addr">${school.contact.address}</p></div></div>
         <div class="body">
           <p style="font-size:12px;color:#777;margin:0">Amount received</p>
           <p class="amount">${naira(payment.amount)}</p>
           <table>
             <tr><td>Receipt reference</td><td>${payment.reference}</td></tr>
+            ${payment.recordedBy ? `<tr><td>Recorded by</td><td>${payment.recordedBy}</td></tr>` : ''}
             <tr><td>Student</td><td>${payment.studentName}</td></tr>
-            ${student ? `<tr><td>Class</td><td>${student.className} ┬╖ ${divisionName(student.division)}</td></tr>` : ''}
+            ${student ? `<tr><td>Admission no</td><td>${student.admissionNo}</td></tr><tr><td>Class</td><td>${student.className}</td></tr><tr><td>Division</td><td>${divisionName(student.division)}</td></tr>` : ''}
+            ${payment.categoryName ? `<tr><td>Category</td><td>${payment.categoryName}</td></tr>` : ''}
+            ${payment.terminalId ? `<tr><td>POS terminal</td><td>${payment.terminalId}</td></tr>` : ''}
             <tr><td>Term</td><td>${payment.term}</td></tr>
             <tr><td>Payment method</td><td>${payment.method}</td></tr>
             <tr><td>Date</td><td>${new Date(payment.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</td></tr>
+            ${recordedAt ? `<tr><td>Recorded at</td><td>${new Date(recordedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td></tr>` : ''}
+            ${payment.evidenceName ? `<tr><td>Evidence</td><td>${payment.evidenceName}</td></tr>` : ''}
           </table>
           <span class="stamp">PAYMENT CONFIRMED</span>
         </div>
@@ -321,9 +656,24 @@ categoryId: cat?.id, categoryName: cat?.name });
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canAccessFeature(user?.role, 'fee-approvals', features) && (
+            <Link to="/portal/payment-approvals" className="btn-outline relative !py-2.5 text-[12px]">
+              <ClipboardCheck className="h-4 w-4" /> Payment approvals
+              {pendingApprovalCount > 0 && (
+                <span className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-brand-red px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                  {pendingApprovalCount}
+                </span>
+              )}
+            </Link>
+          )}
           {canEditCategories && (
             <Link to="/portal/fee-categories" className="btn-outline !py-2.5 text-[12px]">
               <Tags className="h-4 w-4" /> Fee categories
+            </Link>
+          )}
+          {canAccessFeature(user?.role, 'fee-analytics', features) && (
+            <Link to="/portal/fee-analytics" className="btn-outline !py-2.5 text-[12px]">
+              <BarChart3 className="h-4 w-4" /> Fee analytics
             </Link>
           )}
           <button type="button" onClick={exportCsv} className="btn-outline !py-2.5 text-[12px]">
@@ -337,6 +687,113 @@ categoryId: cat?.id, categoryName: cat?.name });
           <Receipt className="mt-0.5 h-4 w-4 shrink-0" />
           <p>{payNotice}</p>
         </div>
+      )}
+      {evidenceOpenError && (
+        <div className="flex items-start gap-3 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-[12px] text-red-700" role="alert">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>{evidenceOpenError}</p>
+        </div>
+      )}
+
+      {scopedApprovals.length > 0 && (
+        <Panel
+          title="Manual payment requests"
+          description={
+            isFamily
+              ? 'Cash and bank transfer requests need approval from the accountant / bursar, school administrator or registrar before they are added to payments and your balance. The first approval is final.'
+              : 'Family-submitted cash and bank transfer requests. One approval from any authorised staff account is final and posts the payment.'
+          }
+          action={
+            canAccessFeature(user?.role, 'fee-approvals', features) ? (
+              <Link to="/portal/payment-approvals" className="text-[11px] font-bold text-brand-red hover:underline">
+                Open approvals queue
+              </Link>
+            ) : (
+              <Clock className="h-4 w-4 text-slate-400" />
+            )
+          }
+          bodyClassName="p-0"
+        >
+          <div className="divide-y divide-black/5">
+            {scopedApprovals.slice(0, 8).map((approval) => {
+              const actor = approvalActor(approval);
+              return (
+              <div key={approval.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-bold text-brand-ink">{approval.studentName}</p>
+                    <Badge tone={approval.status === 'Approved' ? 'emerald' : approval.status === 'Rejected' ? 'rose' : 'amber'}>
+                      {approval.status === 'Pending' ? 'Awaiting approval' : approval.status}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-slate-500">
+                    {approval.className} · {approval.method} · {approval.term} · {naira(approval.amount)}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+                    Ref: {approval.reference} · Submitted by {approval.submittedBy} on{' '}
+                    {new Date(approval.submittedAt).toLocaleString('en-GB', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                  {actor ? (
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      {approval.status === 'Approved' ? 'Approved by ' : 'Approval on record: '}
+                      <strong className="text-emerald-600">{actor.name}</strong>
+                      {actor.roleLabel ? ` (${actor.roleLabel})` : ''}
+                      {actor.email ? ` · ${actor.email}` : ''}
+                      {actor.at
+                        ? ` · ${new Date(actor.at).toLocaleString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}`
+                        : ''}
+                    </p>
+                  ) : approval.status === 'Pending' ? (
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      <strong className="text-amber-600">
+                        Awaiting approval from any authorised staff account
+                      </strong>
+                    </p>
+                  ) : null}
+                  {approval.status === 'Rejected' && (
+                    <p className="mt-1 text-[10px] font-medium text-rose-600">
+                      Rejected by {approval.rejectedBy ?? 'school office'}
+                      {approval.rejectedByEmail ? ` · ${approval.rejectedByEmail}` : ''}
+                      {approval.rejectionReason ? `: ${approval.rejectionReason}` : ''}. Nothing was added to your payments or balance.
+                    </p>
+                  )}
+                  {approval.status === 'Approved' && (
+                    <p className="mt-1 text-[10px] font-medium text-emerald-600">
+                      Approved and added to payments{approval.paymentReference ? ` (${approval.paymentReference})` : ''}. The balance and daily collection records are updated.
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-brand-ink">{naira(approval.amount)}</span>
+                  {approval.evidencePath && (
+                    <button
+                      type="button"
+                      onClick={() => void viewEvidencePath(approval.evidencePath)}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-black/10 text-slate-400 hover:border-brand-red/40 hover:text-brand-red"
+                      aria-label={`Open evidence for request ${approval.reference}`}
+                      title={`Open evidence${approval.evidenceName ? `: ${approval.evidenceName}` : ''}`}
+                    >
+                      <Paperclip className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              );
+            })}
+          </div>
+        </Panel>
       )}
 
       <Panel bodyClassName="p-0">
@@ -444,24 +901,43 @@ categoryId: cat?.id, categoryName: cat?.name });
       </Panel>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Panel title="Recent payments" description={`${scopedPayments.length} transactions recorded`} action={<Receipt className="h-4 w-4 text-slate-400" />} bodyClassName="p-0">
-          <div className="divide-y divide-black/5">
-            {scopedPayments.slice(0, 6).map((p) => {
+        <Panel title="Payment history" description={`${scopedPayments.length} transaction${scopedPayments.length === 1 ? '' : 's'} recorded`} action={<Receipt className="h-4 w-4 text-slate-400" />} bodyClassName="p-0">
+          <div className="max-h-[420px] divide-y divide-black/5 overflow-y-auto">
+            {scopedPayments.map((p) => {
               const student = students.find((s) => s.id === p.studentId);
+              const whenSource = p.recordedAt ?? p.verifiedAt;
+              const when = whenSource
+                ? new Date(whenSource).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                : new Date(p.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
               return (
                 <div key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                       <Wallet className="h-4 w-4" />
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-xs font-bold text-brand-ink">{p.studentName}</p>
-                      <p className="text-[10px] text-slate-400">{p.term} ┬╖ {p.method} ┬╖ {new Date(p.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>
+                      <p className="truncate text-[10px] text-slate-400">{p.term} ? {p.method} ? {when}</p>
+                      <p className="truncate text-[10px] font-medium text-slate-500">Ref: {p.reference}</p>
+                      {p.recordedBy && <p className="truncate text-[10px] text-slate-500">Recorded by: {p.recordedBy}</p>}
+                      {p.evidenceName && <p className="truncate text-[10px] text-slate-500">Evidence: {p.evidenceName}</p>}
+                      {p.terminalId && <p className="truncate text-[10px] text-slate-500">POS terminal: {p.terminalId}</p>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold text-emerald-600">{naira(p.amount)}</span>
-                    <button type="button" onClick={() => printReceipt(p, student)} className="flex h-7 w-7 items-center justify-center rounded-lg border border-black/10 text-slate-400 hover:border-brand-red/40 hover:text-brand-red" aria-label={`Print receipt ${p.reference}`}>
+                    {p.evidencePath && (
+                      <button
+                        type="button"
+                        onClick={() => void viewEvidence(p)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-black/10 text-slate-400 hover:border-brand-red/40 hover:text-brand-red"
+                        aria-label={`Open payment evidence for ${p.reference}`}
+                        title="Open payment evidence"
+                      >
+                        <Paperclip className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button type="button" onClick={() => printReceipt(p, student)} className="flex h-7 w-7 items-center justify-center rounded-lg border border-black/10 text-slate-400 hover:border-brand-red/40 hover:text-brand-red" aria-label={`Print receipt ${p.reference}`} title="Print receipt">
                       <Printer className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -513,7 +989,8 @@ categoryId: cat?.id, categoryName: cat?.name });
                   {!isFamily && <option value="Bank Transfer">Bank Transfer</option>}
                   {!isFamily && <option value="POS">POS</option>}
                   {!isFamily && <option value="Cash">Cash</option>}
-                  {isFamily && <option value="Bank Transfer">Bank transfer / cash (pay at school office)</option>}
+                  {isFamily && <option value="Bank Transfer">Bank Transfer (pay at school office)</option>}
+                  {isFamily && <option value="Cash">Cash (pay at school office)</option>}
                 </select>
               </Field>
               <Field label="Term" required>
@@ -524,14 +1001,62 @@ categoryId: cat?.id, categoryName: cat?.name });
                 </select>
               </Field>
             </div>
+            <Field
+              label="Payment evidence"
+              required={method !== 'Paystack'}
+              hint={
+                isFamily && method !== 'Paystack'
+                  ? 'Required: attach a real receipt, bank transfer screenshot or other proof (PDF or image, up to 10 MB) for the accountant and staff to review.'
+                  : isFamily || method === 'Paystack'
+                    ? 'Optional: attach a receipt, transfer screenshot or other proof (PDF or image, up to 10 MB).'
+                    : 'Upload a receipt, transfer screenshot or other proof for this payment (PDF or image, up to 10 MB).'
+              }
+            >
+              <input
+                type="file"
+                accept="image/*,application/pdf,.pdf,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  if (!file) {
+                    setEvidenceFile(null);
+                    return;
+                  }
+                  const problem = paymentEvidenceError(file);
+                  if (problem) {
+                    setEvidenceFile(null);
+                    setPayError(problem);
+                    e.target.value = '';
+                    return;
+                  }
+                  setEvidenceFile(file);
+                  setPayError(null);
+                }}
+                className="block w-full rounded-xl border border-black/10 bg-white p-2 text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-ink file:px-3 file:py-2 file:text-[11px] file:font-bold file:text-white"
+              />
+            </Field>
+            {evidenceFile && (
+              <p className="text-[11px] font-semibold text-emerald-700">Evidence ready: {evidenceFile.name}</p>
+            )}
+            {!isFamily && method === 'POS' && (
+              <Field label="POS terminal" required>
+                <input
+                  value={posTerminal}
+                  onChange={(e) => setPosTerminal(e.target.value)}
+                  className={fieldClass}
+                  placeholder="e.g. POS-01"
+                />
+              </Field>
+            )}
             <div className="rounded-xl bg-brand-cream p-3.5 text-[11px] leading-5 text-slate-600">
               {isFamily
                 ? method === 'Paystack'
                   ? paystackReady
                     ? 'You will complete this payment securely with Paystack. The school confirms it automatically before your balance and receipt are updated.'
                     : 'Online card payments are not configured yet. Choose Bank Transfer and the school can confirm it, or contact the school office.'
-                  : 'Record a bank transfer or offline payment request here. The school office confirms it before the balance is marked as settled.'
-                : 'Record an offline or confirmed payment. A receipt is generated and the student balance updates immediately.'}
+                  : 'Record a bank transfer or cash payment request with evidence. The accountant / bursar, school administrator or registrar can approve it; the first approval adds it to your payments and balance.'
+                : method === 'Paystack'
+                  ? 'You will complete this payment securely with Paystack. The payment is verified before the balance and receipt are updated.'
+                  : 'Record an offline or confirmed payment. A receipt is generated and the student balance updates immediately.'}
             </div>
             {payError && (
               <div className="flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 px-3 py-2.5 text-[11px] leading-5 text-red-700" role="alert">
@@ -543,12 +1068,14 @@ categoryId: cat?.id, categoryName: cat?.name });
               <button type="button" onClick={() => setPayFor(null)} disabled={paying} className="btn-outline !py-2.5 text-[13px] disabled:opacity-60">Cancel</button>
               <button type="submit" disabled={paying} className="btn-primary !py-2.5 text-[13px] disabled:opacity-60">
                 {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-                {paying ? 'Confirming…' : method === 'Paystack' && isFamily ? 'Pay securely' : 'Confirm payment'}
+                {paying ? 'Confirming…' : isFamily && method !== 'Paystack' ? 'Submit for approval' : method === 'Paystack' ? 'Pay securely' : 'Confirm payment'}
               </button>
             </div>
           </form>
         )}
       </Modal>
+
+      <PaymentSuccessOverlay success={success} />
     </div>
   );
 }

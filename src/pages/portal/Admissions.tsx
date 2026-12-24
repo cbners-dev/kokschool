@@ -8,13 +8,9 @@ import {
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass, statusTone } from '@/components/portal/ui';
 import { useActiveDivision } from '@/lib/division';
+import { CLASSES_BY_DIVISION as classesByDivision } from '@/lib/classes';
 
 const STATUSES: ApplicationStatus[] = ['Pending', 'Under Review', 'Assessment', 'Offered', 'Accepted', 'Declined'];
-
-const classesByDivision: Record<'NURSERY_PRIMARY' | 'HIGH_SCHOOL', string[]> = {
-  NURSERY_PRIMARY: ['Nursery 1', 'Nursery 2', 'Kindergarten', 'Primary 1', 'Primary 2', 'Primary 3', 'Primary 4', 'Primary 5', 'Primary 6'],
-  HIGH_SCHOOL: ['JSS 1', 'JSS 2', 'JSS 3', 'SSS 1', 'SSS 2', 'SSS 3'],
-};
 
 const emptyNew = {
   surname: '',
@@ -77,12 +73,12 @@ export default function PortalAdmissions() {
   const printLetter = (application: AdmissionApplication) => {
     const win = window.open('', '_blank', 'width=820,height=920');
     if (!win) return;
-    const body = `<!doctype html><html><head><meta charset="utf-8" /><title>Admission Letter — ${application.reference}</title>
+        const body = `<!doctype html><html><head><meta charset="utf-8" /><title>Admission Letter — ${application.reference}</title>
       <style>
         body{font-family:Georgia,'Times New Roman',serif;color:#111;margin:0;padding:40px;line-height:1.6}
         .wrap{max-width:720px;margin:0 auto;border:1px solid #e5e5e5;padding:48px}
         .head{display:flex;gap:20px;align-items:center;border-bottom:4px solid #FED104;padding-bottom:18px}
-        .crest{width:74px;height:74px;border-radius:12px;background:#0b0b0f;color:#FED104;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:20px;letter-spacing:1px}
+        .crest{width:74px;height:74px;border-radius:12px;background:#FFF6E7;border:1px solid #E6D9B8;display:block;object-fit:contain}
         h1{font-size:20px;margin:0}
         .sub{font-size:11px;letter-spacing:2px;color:#B80000;text-transform:uppercase;margin-top:4px}
         .meta{display:flex;justify-content:space-between;font-size:12px;color:#555;margin-top:22px}
@@ -97,7 +93,7 @@ export default function PortalAdmissions() {
       </style></head><body>
       <div class="wrap">
         <div class="head">
-          <div class="crest">KOK</div>
+          <img class="crest" src="${window.location.origin}/brand/kok-logo-256.png" alt="King of Kings International City Schools crest" />
           <div><h1>King of Kings International City Schools</h1><div class="sub">Nursery &amp; Primary · International High School</div></div>
         </div>
         <div class="meta"><span>Ref: ${application.reference}</span><span>Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div>

@@ -10,7 +10,7 @@ import {
 } from '@/store/useDataStore';
 import { Badge, Field, Modal, Panel, fieldClass } from '@/components/portal/ui';
 import { DIVISION_LABELS } from '@/store/useAuthStore';
-import { CLASSES_BY_DIVISION } from '@/lib/engagement';
+import { CLASSES_BY_DIVISION } from '@/lib/classes';
 import { isAdminRole } from '@/lib/access';
 import { divisionMatches, useActiveDivision } from '@/lib/division';
 

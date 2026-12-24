@@ -13,12 +13,12 @@ export const school = {
   tagline: 'Two schools. One family. A world of opportunity.',
   intro:
     'King of Kings International City Schools is a modern international school community made up of two distinct but connected divisions — King of Kings Nursery and Primary School, and King of Kings International High School.',
-  // PLACEHOLDER: replace with the school's verified contact details and address.
   contact: {
-    address: 'King of Kings International City Schools, Nigeria',
-    phone: '+234 (0) 000 000 0000',
-    email: 'info@kingofkings.sch.ng',
-    admissionsEmail: 'admissions@kingofkings.sch.ng',
+    address:
+      'King of Kings International City Schools, Hallelujah Area, Ilupeju Community, Ikere Ekiti, Ekiti State, Nigeria',
+    phone: '+2349137159116',
+    email: 'info@kkics.com.ng',
+    admissionsEmail: 'admissions@kkics.com.ng',
     hours: 'Monday – Friday, 7:30 AM – 4:00 PM',
   },
   socials: [

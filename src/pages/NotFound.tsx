@@ -3,7 +3,7 @@ import { Icon } from '@/components/ui/Icon';
 
 export default function NotFound() {
   return (
-    <section className="flex min-h-[70vh] items-center justify-center py-20">
+    <section className="flex min-h-[70vh] items-center justify-center py-14">
       <div className="container-site text-center">
         <p className="font-display text-[6rem] font-bold leading-none text-brand-gold/40 sm:text-[8rem]">404</p>
         <h1 className="heading-display -mt-4 text-3xl sm:text-4xl">Page not found</h1>

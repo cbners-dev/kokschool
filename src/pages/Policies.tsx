@@ -16,7 +16,7 @@ export default function PoliciesPage() {
         accent="gold"
       />
 
-      <section className="py-14 sm:py-20">
+      <section className="py-10 sm:py-14">
         <div className="container-site">
           <Reveal>
             <SectionHeading
@@ -44,7 +44,7 @@ export default function PoliciesPage() {
             ))}
           </div>
 
-          <div className="mt-10 grid gap-5 lg:grid-cols-2">
+          <div className="mt-8 grid gap-5 lg:grid-cols-2">
             <Reveal>
               <div className="rounded-2xl bg-brand-ink p-6 text-white">
                 <div className="flex items-center gap-3">

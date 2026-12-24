@@ -7,7 +7,9 @@
 // student's feesPaid using the service role. The operation is idempotent on the
 // Paystack reference.
 //
-// Secrets: PAYSTACK_SECRET_KEY (required for live verification)
+// Secrets: school-level keys in platform_school_keys (managed by the software
+// owner under Paystack Setup), then legacy documents settings, then the
+// optional PAYSTACK_SECRET_KEY environment secret.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const ENV_PAYSTACK_SECRET_KEY = Deno.env.get('PAYSTACK_SECRET_KEY') ?? '';
@@ -49,6 +51,10 @@ type PaymentDoc = {
   date: string;
   verifiedAt?: string;
   gateway?: string;
+  categoryId?: string;
+  categoryName?: string;
+  evidenceName?: string;
+  evidencePath?: string;
 };
 
 function asString(value: unknown): string {
@@ -76,8 +82,88 @@ function canRecord(role: string): boolean {
   return ['SUPER_ADMIN', 'ADMIN', 'ADMIN_PRIMARY', 'ADMIN_SECONDARY', 'ACCOUNTANT'].includes(role);
 }
 
-async function resolvePaystackSecret(admin: ReturnType<typeof createClient>): Promise<{ secret: string; mode: 'test' | 'live' | 'env' } | null> {
-  // Prefer portal-managed keys (Super Admin settings), fall back to env secret.
+type PaystackSecret = { secret: string; mode: 'test' | 'live' | 'env' };
+
+type PlatformSchoolRow = {
+  id?: unknown;
+  name?: unknown;
+  admin_email?: unknown;
+  division?: unknown;
+  paystack_mode?: unknown;
+  active?: unknown;
+};
+
+function schoolServesDivision(school: PlatformSchoolRow, division: string): boolean {
+  const value = String(school.division ?? '').toLowerCase();
+  if (division === 'NURSERY_PRIMARY') {
+    return (
+      (value.includes('primary') || value.includes('nursery')) &&
+      !value.includes('high') &&
+      !value.includes('secondary')
+    );
+  }
+  if (division === 'HIGH_SCHOOL') {
+    return value.includes('high') || value.includes('secondary');
+  }
+  return false;
+}
+
+function isKokPlatformSchool(school: PlatformSchoolRow): boolean {
+  const id = String(school.id ?? '');
+  const email = String(school.admin_email ?? '').toLowerCase();
+  const name = String(school.name ?? '').toLowerCase();
+  return (
+    email.endsWith('@kingofkings.sch.ng') ||
+    id === 'ssch-kok-primary' ||
+    id === 'ssch-kok-high' ||
+    name.startsWith('king of kings')
+  );
+}
+
+async function resolvePaystackSecrets(
+  admin: ReturnType<typeof createClient>,
+  division: string,
+): Promise<PaystackSecret[]> {
+  // Collect every plausible secret so a payment made just before a key or
+  // mode change can still be verified instead of telling a debited family
+  // "not found". The campus account for the pupil's division is tried first.
+  const candidates: PaystackSecret[] = [];
+  const add = (value: unknown, mode: PaystackSecret['mode']) => {
+    const secret = typeof value === 'string' ? value.trim() : '';
+    if (!secret || /demo/i.test(secret) || /^pk_/i.test(secret)) return;
+    if (candidates.some((candidate) => candidate.secret === secret)) return;
+    candidates.push({ secret, mode });
+  };
+
+  // 1. Campus Paystack accounts managed by the platform owner.
+  try {
+    const [{ data: schoolRows }, { data: keyRows }] = await Promise.all([
+      admin.from('platform_schools').select('id, name, admin_email, division, paystack_mode, active').order('id'),
+      admin.from('platform_school_keys').select('school_id, test_secret, live_secret'),
+    ]);
+    const schools = ((schoolRows ?? []) as PlatformSchoolRow[]).filter(isKokPlatformSchool);
+    const keysBySchool = new Map<string, { test_secret?: unknown; live_secret?: unknown }>();
+    for (const row of (keyRows ?? []) as Array<{ school_id?: unknown; test_secret?: unknown; live_secret?: unknown }>) {
+      if (typeof row.school_id === 'string') keysBySchool.set(row.school_id, row);
+    }
+    const ordered = schools.filter((school) => schoolServesDivision(school, division));
+    for (const school of ordered) {
+      if (school.active === false) continue;
+      const keys = keysBySchool.get(String(school.id ?? ''));
+      if (!keys) continue;
+      if (String(school.paystack_mode ?? '') === 'live') {
+        add(keys.live_secret, 'live');
+        add(keys.test_secret, 'test');
+      } else {
+        add(keys.test_secret, 'test');
+        add(keys.live_secret, 'live');
+      }
+    }
+  } catch (error) {
+    console.warn('school payment config lookup failed', error);
+  }
+
+  // 2. Legacy school-level payment settings stored in documents.
   try {
     const [{ data: publicRow }, { data: secretRow }] = await Promise.all([
       admin.from('documents').select('data').eq('collection', 'settings').eq('record_id', 'paymentPublicConfig').maybeSingle(),
@@ -85,14 +171,20 @@ async function resolvePaystackSecret(admin: ReturnType<typeof createClient>): Pr
     ]);
     const mode = (publicRow?.data as { mode?: string } | null)?.mode === 'live' ? 'live' : 'test';
     const secrets = (secretRow?.data ?? {}) as { testSecretKey?: unknown; liveSecretKey?: unknown };
-    const picked = mode === 'live' ? secrets.liveSecretKey : secrets.testSecretKey;
-    const secret = typeof picked === 'string' ? picked.trim() : '';
-    if (secret) return { secret, mode };
+    if (mode === 'live') {
+      add(secrets.liveSecretKey, 'live');
+      add(secrets.testSecretKey, 'test');
+    } else {
+      add(secrets.testSecretKey, 'test');
+      add(secrets.liveSecretKey, 'live');
+    }
   } catch (error) {
     console.warn('payment config lookup failed, falling back to env', error);
   }
-  if (ENV_PAYSTACK_SECRET_KEY) return { secret: ENV_PAYSTACK_SECRET_KEY, mode: 'env' };
-  return null;
+
+  // 3. Build-time / project secret.
+  add(ENV_PAYSTACK_SECRET_KEY, 'env');
+  return candidates;
 }
 
 Deno.serve(async (request: Request) => {
@@ -119,12 +211,17 @@ Deno.serve(async (request: Request) => {
   const user = userData?.user;
   if (userError || !user) return json({ error: 'unauthorized' }, 401);
 
-  const resolved = await resolvePaystackSecret(admin);
-  if (!resolved) {
-    return json({ error: 'payments_not_configured' }, 503);
-  }
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 
-  let body: { reference?: unknown; studentId?: unknown; term?: unknown } = {};
+  let body: {
+    reference?: unknown;
+    studentId?: unknown;
+    term?: unknown;
+    evidenceName?: unknown;
+    evidencePath?: unknown;
+  } = {};
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -134,13 +231,26 @@ Deno.serve(async (request: Request) => {
   const reference = asString(body.reference);
   const studentId = asString(body.studentId);
   const term = asString(body.term) || 'School Fees';
+  const evidenceName = asString(body.evidenceName).slice(0, 200);
+  const evidencePathInput = asString(body.evidencePath).slice(0, 400);
   if (!reference || !studentId || reference.length > 120 || studentId.length > 120) {
     return json({ error: 'bad_request' }, 400);
   }
-
-  const admin = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  // Evidence must live under this pupil's folder in the private bucket:
+  // <studentId>/<payment reference>/<filename>. Ignore anything else.
+  const evidenceSegments = evidencePathInput ? evidencePathInput.split('/') : [];
+  const evidencePath =
+    evidenceSegments.length === 3 &&
+    evidenceSegments[0] === studentId &&
+    evidenceSegments.every(
+      (segment) =>
+        Boolean(segment) &&
+        segment !== '.' &&
+        segment !== '..' &&
+        /^[A-Za-z0-9._-]+$/.test(segment),
+    )
+      ? evidencePathInput
+      : '';
 
   // Caller profile decides who they are allowed to pay for.
   const { data: profile } = await admin
@@ -177,17 +287,43 @@ Deno.serve(async (request: Request) => {
     return json({ ok: true, alreadyRecorded: true, payment: existing.data });
   }
 
-  // Verify with Paystack server-side.
-  const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-    headers: { Authorization: `Bearer ${resolved.secret}` },
-  });
-  const verifyPayload = await verifyRes.json().catch(() => null);
-  const tx = verifyPayload?.data;
-  if (!verifyRes.ok || !verifyPayload?.status || tx?.status !== 'success') {
+  // Resolve the campus Paystack secrets that apply to this pupil's division
+  // (Owner -> Paystack Setup -> School Paystack accounts), plus legacy/env
+  // fallbacks.
+  const studentDivision = asString(student.division) || asString(studentRow.division);
+  const paystackSecrets = await resolvePaystackSecrets(admin, studentDivision);
+  if (paystackSecrets.length === 0) {
+    return json({ error: 'payments_not_configured' }, 503);
+  }
+
+  // Verify with Paystack server-side. Try every configured secret so a payment
+  // made with a previous/alternate key can still be recovered.
+  let verifyPayload: { data?: Record<string, unknown>; message?: string; status?: boolean } | null = null;
+  let lastDetail = 'Transaction not verified.';
+  try {
+    for (const candidate of paystackSecrets) {
+      const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+        headers: { Authorization: `Bearer ${candidate.secret}` },
+      });
+      const payload = await verifyRes.json().catch(() => null) as typeof verifyPayload;
+      const tx = payload?.data;
+      if (verifyRes.ok && payload?.status && tx?.status === 'success') {
+        verifyPayload = payload;
+        break;
+      }
+      lastDetail = payload?.message ?? lastDetail;
+    }
+  } catch (error) {
+    console.error('paystack verification failed', error);
     return json(
-      { error: 'verification_failed', detail: verifyPayload?.message ?? 'Transaction not verified.' },
-      402,
+      { error: 'paystack_unavailable', detail: 'Could not reach Paystack. Please retry with the same reference.' },
+      502,
     );
+  }
+
+  const tx = verifyPayload?.data;
+  if (!tx || tx.status !== 'success') {
+    return json({ error: 'verification_failed', detail: lastDetail }, 402);
   }
 
   // Amount is in kobo.
@@ -223,7 +359,37 @@ Deno.serve(async (request: Request) => {
     date,
     verifiedAt: new Date().toISOString(),
     gateway: 'paystack',
+    ...(evidenceName ? { evidenceName } : {}),
+    ...(evidencePath ? { evidencePath } : {}),
   };
+
+  // Tag the receipt with the tuition category for this division so the
+  // collection analysis can attribute online payments to the right category.
+  const { data: categoryRows } = await admin
+    .from('documents')
+    .select('data')
+    .eq('collection', 'feeCategories');
+  const categories = (categoryRows ?? []).map(
+    (row) =>
+      (row.data ?? {}) as {
+        id?: unknown;
+        name?: unknown;
+        type?: unknown;
+        division?: unknown;
+        isActive?: unknown;
+      },
+  );
+  const tuition = categories.find(
+    (category) =>
+      category.isActive !== false &&
+      category.type === 'tuition' &&
+      typeof category.id === 'string' &&
+      (!category.division || category.division === (student.division ?? studentRow.division)),
+  );
+  if (tuition) {
+    payment.categoryId = asString(tuition.id);
+    payment.categoryName = asString(tuition.name);
+  }
 
   const { error: payInsertError } = await admin.from('documents').upsert(
     {
@@ -240,19 +406,11 @@ Deno.serve(async (request: Request) => {
     return json({ error: 'record_failed' }, 500);
   }
 
-  // Recompute balance from recorded payments (source of truth) to stay
-  // correct even when a previous attempt partially succeeded.
-  const { data: paymentRows } = await admin
-    .from('documents')
-    .select('data')
-    .eq('collection', 'payments')
-    .contains('owner_ids', [studentId]);
-
-  const paidTotal = (paymentRows ?? []).reduce((sum, row) => {
-    const value = asNumber((row.data as { amount?: unknown } | null)?.amount);
-    return sum + (Number.isFinite(value) ? value : 0);
-  }, 0);
-  const nextFeesPaid = Math.min(asNumber(student.feesTotal) || paidTotal, paidTotal);
+  // Add the verified amount to the student's running total. The reference
+  // check above makes this idempotent, and carrying the existing figure keeps
+  // any opening balance that predates the payment ledger.
+  const previousPaid = asNumber(student.feesPaid);
+  const nextFeesPaid = (Number.isFinite(previousPaid) ? previousPaid : 0) + amountNaira;
 
   const nextStudent: StudentDoc = { ...student, id: student.id || studentId, feesPaid: nextFeesPaid };
   const { error: studentUpdateError } = await admin

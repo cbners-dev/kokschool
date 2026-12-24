@@ -174,6 +174,36 @@ const accounts = [
     phone: '+234 803 000 0007',
     linked_student_ids: ['kok-1002'],
   },
+  {
+    email: 'primarystudent@kingofkings.sch.ng',
+    legacy_id: 'usr-primary-student',
+    name: 'Khalid Ibrahim',
+    role: 'STUDENT',
+    division: 'NURSERY_PRIMARY',
+    title: 'Primary 4 Student',
+    phone: '+234 803 000 0010',
+    linked_student_ids: ['kok-1008'],
+  },
+  {
+    email: 'secondarystudent@kingofkings.sch.ng',
+    legacy_id: 'usr-secondary-student',
+    name: 'Chidera Ibrahim',
+    role: 'STUDENT',
+    division: 'HIGH_SCHOOL',
+    title: 'SSS 2 Student',
+    phone: '+234 803 000 0011',
+    linked_student_ids: ['kok-1002'],
+  },
+  {
+    email: 'owner@kingofkings.software',
+    legacy_id: 'usr-owner',
+    name: 'Software Platform Owner',
+    role: 'SOFTWARE_OWNER',
+    division: 'ALL',
+    title: 'Platform Owner',
+    phone: '+234 803 000 0001',
+    linked_student_ids: [],
+  },
 ];
 
 const adminHeaders = {
@@ -203,7 +233,7 @@ async function createUser(account) {
     headers: adminHeaders,
     body: JSON.stringify({
       email: account.email,
-      password,
+      password: account.password ?? password,
       email_confirm: true,
       user_metadata: account,
     }),
@@ -217,7 +247,7 @@ async function updateUser(id, account) {
     method: 'PUT',
     headers: adminHeaders,
     body: JSON.stringify({
-      password,
+      password: account.password ?? password,
       email_confirm: true,
       user_metadata: account,
     }),
@@ -261,5 +291,5 @@ for (const account of accounts) {
 }
 
 console.log(
-  `\nDone. ${accounts.length} demo accounts ready (${created} created, ${updated} updated, password: ${password}).`,
+  `\nDone. ${accounts.length} demo accounts ready (${created} created, ${updated} updated, default password: ${password}).`,
 );

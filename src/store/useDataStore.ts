@@ -12,6 +12,18 @@ export type ApplicationStatus =
   | 'Accepted'
   | 'Declined';
 
+export interface PromotionHistoryEntry {
+  session: string;
+  at: string;
+  fromClass: string;
+  toClass: string;
+  fromDivision: DivisionKey;
+  toDivision: DivisionKey;
+  outcome: 'Promoted' | 'Graduated';
+  by?: string;
+  byEmail?: string;
+}
+
 export interface Student {
   id: string;
   admissionNo: string;
@@ -37,9 +49,14 @@ export interface Student {
   feesTotal: number;
   feesPaid: number;
   enrolledAt: string;
+  /** Audit trail of end-of-session class promotions performed in the portal. */
+  promotionHistory?: PromotionHistoryEntry[];
+  lastPromotedSession?: string;
+  lastPromotionAt?: string;
+  graduatedAt?: string;
 }
 
-export type MaterialType = 'Note' | 'Video' | 'Assignment' | 'Quiz' | 'Practice Test';
+export type MaterialType = 'Note' | 'Video' | 'Assignment' | 'Quiz' | 'Practice Test' | 'CBT';
 
 export interface LearningMaterial {
   id: string;
@@ -133,6 +150,42 @@ export interface WeeklyQuiz {
 export interface QuizAttempt {
   id: string;
   quizId: string;
+  studentId: string;
+  startedAt: string;
+  submittedAt: string;
+  timeSpentSeconds: number;
+  answers: Record<string, string>;
+  score: number;
+  total: number;
+}
+
+/** A Computer-Based Test configured by a teacher or administrator. */
+export interface CbtTest {
+  id: string;
+  title: string;
+  subject: string;
+  className: string;
+  division: DivisionKey;
+  session: string;
+  term: string;
+  opensAt: string;
+  closesAt: string;
+  durationMinutes: number;
+  passMark: number;
+  attemptsAllowed: number;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  showScoreImmediately: boolean;
+  instructions: string;
+  published: boolean;
+  createdBy: string;
+  createdAt: string;
+  questions: LearningQuestion[];
+}
+
+export interface CbtAttempt {
+  id: string;
+  testId: string;
   studentId: string;
   startedAt: string;
   submittedAt: string;
@@ -353,6 +406,12 @@ export interface PaymentPublicConfig {
   enabled: boolean;
 }
 
+export interface PlatformSettings {
+  currentSession: string;
+  currentTerm: string;
+  sessionHistory: { session: string; term: string }[];
+}
+
 export interface AdmissionApplication {
   id: string;
   reference: string;
@@ -383,9 +442,92 @@ export interface Payment {
   reference: string;
   term: string;
   date: string;
+  /** ISO timestamp when an online payment was verified (Paystack). */
+  verifiedAt?: string;
+  /** Payment gateway used, when applicable. */
+  gateway?: 'paystack';
+  /** POS terminal identifier, when the payment was made at a terminal. */
+  terminalId?: string;
   /** Fee category this payment is allocated to (for per-category result gating). */
   categoryId?: string;
   categoryName?: string;
+  /** Name of the uploaded payment evidence (e.g. a receipt or transfer screenshot). */
+  evidenceName?: string;
+  /** Private storage path of the uploaded evidence in the payment-evidence bucket. */
+  evidencePath?: string;
+  /** MIME type of the uploaded evidence file. */
+  evidenceMime?: string;
+  /** Size in bytes of the uploaded evidence file. */
+  evidenceSize?: number;
+  /** ISO timestamp for manual (staff-recorded) payments. */
+  recordedAt?: string;
+  /** Staff member who recorded the payment. */
+  recordedBy?: string;
+}
+
+export type ManualPaymentMethod = 'Bank Transfer' | 'Cash';
+
+export type PaymentApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export interface ApprovalSigner {
+  name: string;
+  email?: string;
+  role: Role;
+  division?: Division;
+}
+
+export interface PaymentApproval {
+  id: string;
+  /** Generated request reference shown to the family and used on the receipt. */
+  reference: string;
+  studentId: string;
+  studentName: string;
+  className: string;
+  division: DivisionKey;
+  amount: number;
+  method: ManualPaymentMethod;
+  term: string;
+  note?: string;
+  evidenceName: string;
+  evidencePath: string;
+  evidenceMime?: string;
+  evidenceSize?: number;
+  status: PaymentApprovalStatus;
+  submittedBy: string;
+  submittedByEmail?: string;
+  submittedByRole?: Role;
+  submittedAt: string;
+  /** Final binding approval: any authorised staff account's approval is valid. */
+  approvedAt?: string;
+  approvedBy?: string;
+  approvedByEmail?: string;
+  approvedByRole?: Role;
+  /** Legacy accountant/bursar and concerned-staff sign-off fields retained for
+   *  requests created before single-approval was introduced. */
+  accountantApprovedAt?: string;
+  accountantApprovedBy?: string;
+  accountantApprovedEmail?: string;
+  staffApprovedAt?: string;
+  staffApprovedBy?: string;
+  staffApprovedRole?: Role;
+  staffApprovedEmail?: string;
+  rejectedAt?: string;
+  rejectedBy?: string;
+  rejectedByEmail?: string;
+  rejectedByRole?: Role;
+  rejectionReason?: string;
+  /** Set when the request has been posted to the payments ledger. */
+  paymentId?: string;
+  paymentReference?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+}
+
+export interface ApprovalActionResult {
+  ok: boolean;
+  error?: string;
+  completed?: boolean;
+  approval?: PaymentApproval;
 }
 
 export type AnnouncementCategory =
@@ -473,10 +615,39 @@ export interface Enquiry {
   read: boolean;
 }
 
+/**
+ * Student ids must be unique across every division, including rows this
+ * signed-in staff member cannot see. Sequential ids derived from the visible
+ * list can collide with a hidden row; the resulting Supabase upsert is then
+ * treated as an update and rejected by row-level security.
+ */
+function makeStudentId(usedIds: Set<string>): string {
+  let id = '';
+  do {
+    const stamp = Date.now().toString(36);
+    const random = Math.random().toString(36).slice(2, 8);
+    id = `kok-${stamp}-${random}`;
+  } while (usedIds.has(id));
+  return id;
+}
+
+/** Next unused current-year admission sequence among the visible students. */
+function nextAdmissionSequence(students: Student[], year: number): number {
+  const prefix = `KOK/${year}/`;
+  let max = 0;
+  for (const student of students) {
+    if (!student.admissionNo.startsWith(prefix)) continue;
+    const suffix = Number(student.admissionNo.slice(prefix.length));
+    if (Number.isFinite(suffix) && suffix > max) max = suffix;
+  }
+  return max + 1;
+}
+
 interface DataState {
   students: Student[];
   applications: AdmissionApplication[];
   payments: Payment[];
+  paymentApprovals: PaymentApproval[];
   announcements: Announcement[];
   resources: LibraryResource[];
   results: TermResult[];
@@ -488,6 +659,8 @@ interface DataState {
   submissions: AssignmentSubmission[];
   quizzes: WeeklyQuiz[];
   quizAttempts: QuizAttempt[];
+  cbtTests: CbtTest[];
+  cbtAttempts: CbtAttempt[];
   readingResources: ReadingResource[];
   readingSubmissions: ReadingSubmission[];
   pointEntries: PointEntry[];
@@ -509,6 +682,7 @@ interface DataState {
   /** Signature data URLs keyed by staff account legacy id, shareable so report cards print the right signer. */
   staffSignatures: Record<string, string>;
   paymentPublicConfig: PaymentPublicConfig;
+  platformSettings: PlatformSettings;
   setTeacherAssignments: (items: TeacherAssignment[]) => void;
   upsertTeacherAssignment: (item: TeacherAssignment) => void;
   upsertPerson: (data: PortalPerson) => void;
@@ -523,6 +697,7 @@ interface DataState {
   submitEnquiry: (data: Omit<Enquiry, 'id' | 'createdAt' | 'read'>) => void;
   setApplicationStatus: (id: string, status: ApplicationStatus) => void;
   addStudent: (data: Omit<Student, 'id' | 'admissionNo' | 'feesPaid' | 'enrolledAt'>) => void;
+  addStudents: (rows: Array<Omit<Student, 'id' | 'admissionNo' | 'feesPaid' | 'enrolledAt'>>) => void;
   updateStudent: (id: string, data: Partial<Omit<Student, 'id' | 'admissionNo' | 'enrolledAt'>>) => void;
   removeStudent: (id: string) => void;
   recordPayment: (data: {
@@ -531,12 +706,47 @@ interface DataState {
     method: Payment['method'];
     term: string;
     reference?: string;
+    categoryId?: string;
+    categoryName?: string;
+    evidenceName?: string;
+    evidencePath?: string;
+    evidenceMime?: string;
+    evidenceSize?: number;
+    terminalId?: string;
+    recordedBy?: string;
   }) => void;
+  submitPaymentApproval: (data: {
+    studentId: string;
+    amount: number;
+    method: ManualPaymentMethod;
+    term: string;
+    reference?: string;
+    note?: string;
+    evidenceName: string;
+    evidencePath: string;
+    evidenceMime?: string;
+    evidenceSize?: number;
+    submittedBy: string;
+    submittedByEmail?: string;
+    submittedByRole?: Role;
+  }) => PaymentApproval | null;
+  approvePaymentApproval: (
+    id: string,
+    signer: ApprovalSigner,
+  ) => ApprovalActionResult;
+  rejectPaymentApproval: (
+    id: string,
+    reviewer: ApprovalSigner,
+    reason?: string,
+  ) => ApprovalActionResult;
   addAnnouncement: (data: Omit<Announcement, 'id' | 'date'>) => void;
   removeAnnouncement: (id: string) => void;
-  addFeeCategory: (data: Omit<FeeCategory, 'id'>) => void;
-  updateFeeCategory: (id: string, data: Partial<Omit<FeeCategory, 'id'>>) => void;
-  removeFeeCategory: (id: string) => void;
+  addFeeCategory: (data: Omit<FeeCategory, 'id'>) => number;
+  updateFeeCategory: (id: string, data: Partial<Omit<FeeCategory, 'id'>>) => number;
+  removeFeeCategory: (id: string) => number;
+  /** Replace every student's annual bill with the total of active categories
+   *  that apply to them (optional boarding excluded). Returns students changed. */
+  recalculateStudentFees: () => number;
   addResource: (data: Omit<LibraryResource, 'id'>) => void;
   removeResource: (id: string) => void;
   borrowResource: (id: string) => boolean;
@@ -564,6 +774,16 @@ interface DataState {
     startedAt: string;
     timeSpentSeconds: number;
   }) => QuizAttempt | null;
+  addCbtTest: (data: Omit<CbtTest, 'id' | 'createdAt'>) => void;
+  updateCbtTest: (id: string, data: Partial<Omit<CbtTest, 'id' | 'createdAt'>>) => void;
+  removeCbtTest: (id: string) => void;
+  submitCbtAttempt: (data: {
+    testId: string;
+    studentId: string;
+    answers: Record<string, string>;
+    startedAt: string;
+    timeSpentSeconds: number;
+  }) => CbtAttempt | null;
   addReadingResource: (data: Omit<ReadingResource, 'id'>) => void;
   removeReadingResource: (id: string) => void;
   submitReadingChallenge: (data: {
@@ -592,6 +812,10 @@ interface DataState {
   markRead: (id: string) => void;
 }
 
+// Current academic session/term are stored in the portal platform settings
+// and can be updated by SUPER_ADMIN (or SOFTWARE_OWNER with platform access).
+// They default to the 2026/2027 academic year, First Term, but are read from
+// Supabase `platform_settings` on boot so admins can change them from the UI.
 export const currentSession = '2026/2027';
 export const currentTerm = 'First Term';
 
@@ -988,7 +1212,7 @@ const seedPayments: Payment[] = [
   { id: 'pay-2', studentId: 'kok-1002', studentName: 'Chidera Ibrahim', amount: 150000, method: 'Bank Transfer', reference: 'TRF-551023', term: 'First Term', date: '2026-09-18', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
   { id: 'pay-3', studentId: 'kok-1002', studentName: 'Chidera Ibrahim', amount: 150000, method: 'Paystack', reference: 'PSK-889455', term: 'Second Term', date: '2026-11-03', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
   { id: 'pay-4', studentId: 'kok-1006', studentName: 'Emeka Eze', amount: 470000, method: 'Paystack', reference: 'PSK-890112', term: 'First Term', date: '2026-09-10', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
-  { id: 'pay-5', studentId: 'kok-1004', studentName: 'Tobi Adeyemi', amount: 180000, method: 'POS', reference: 'POS-210945', term: 'First Term', date: '2026-10-02', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
+  { id: 'pay-5', studentId: 'kok-1004', studentName: 'Tobi Adeyemi', amount: 180000, method: 'POS', reference: 'POS-210945', term: 'First Term', date: '2026-10-02', categoryId: 'fc-2', categoryName: 'Tuition Fee', terminalId: 'POS-01' },
   { id: 'pay-6', studentId: 'kok-1008', studentName: 'Khalid Ibrahim', amount: 200000, method: 'Bank Transfer', reference: 'TRF-551230', term: 'First Term', date: '2026-09-25', categoryId: 'fc-1', categoryName: 'Tuition Fee' },
   { id: 'pay-7', studentId: 'kok-1005', studentName: 'Halima Bello', amount: 150000, method: 'Cash', reference: 'CSH-003210', term: 'First Term', date: '2026-09-30', categoryId: 'fc-1', categoryName: 'Tuition Fee' },
   { id: 'pay-8', studentId: 'kok-1011', studentName: 'Rukayat Yusuf', amount: 250000, method: 'Paystack', reference: 'PSK-891004', term: 'First Term', date: '2026-09-27', categoryId: 'fc-2', categoryName: 'Tuition Fee' },
@@ -1804,6 +2028,64 @@ const seedQuizAttempts: QuizAttempt[] = [
   },
 ];
 
+const seedCbtTests: CbtTest[] = [
+  {
+    id: 'cbt-1',
+    title: 'First Term Computer Science CBT',
+    subject: 'Computer Science',
+    className: 'SSS 2',
+    division: 'HIGH_SCHOOL',
+    session: '2026/2027',
+    term: 'First Term',
+    opensAt: dateTimeOffset(-24),
+    closesAt: dateTimeOffset(24 * 14),
+    durationMinutes: 30,
+    passMark: 50,
+    attemptsAllowed: 1,
+    shuffleQuestions: true,
+    shuffleOptions: true,
+    showScoreImmediately: true,
+    instructions:
+      'Answer all questions. Each question carries equal marks. Do not refresh the page while the test is in progress.',
+    published: true,
+    createdBy: 'usr-teacher',
+    createdAt: dateTimeOffset(-48),
+    questions: [
+      {
+        id: 'cbt-1-q1',
+        type: 'Multiple choice',
+        prompt: 'Which of the following is an input device?',
+        options: ['Monitor', 'Keyboard', 'Printer', 'Speaker'],
+        answer: 'Keyboard',
+        marks: 1,
+      },
+      {
+        id: 'cbt-1-q2',
+        type: 'Multiple choice',
+        prompt: 'What does CPU stand for?',
+        options: [
+          'Central Processing Unit',
+          'Computer Personal Unit',
+          'Central Program Utility',
+          'Control Processing Unit',
+        ],
+        answer: 'Central Processing Unit',
+        marks: 1,
+      },
+      {
+        id: 'cbt-1-q3',
+        type: 'True or false',
+        prompt: 'RAM is a permanent storage device.',
+        options: ['True', 'False'],
+        answer: 'False',
+        marks: 1,
+      },
+    ],
+  },
+];
+
+const seedCbtAttempts: CbtAttempt[] = [];
+
 const seedReadingResources: ReadingResource[] = [
   {
     id: 'read-1',
@@ -2297,10 +2579,13 @@ const seedEnquiries: Enquiry[] = [
 
 /** Pristine demo dataset. Used to seed Supabase once and to reset the browser
  *  after sign-out so one account's data never leaks into the next session. */
+export const seedPaymentApprovals: PaymentApproval[] = [];
+
 export const SEED_COLLECTIONS = {
   students: seedStudents,
   applications: seedApplications,
   payments: seedPayments,
+  paymentApprovals: seedPaymentApprovals,
   announcements: seedAnnouncements,
   resources: seedResources,
   results: seedResults,
@@ -2312,6 +2597,8 @@ export const SEED_COLLECTIONS = {
   submissions: seedSubmissions,
   quizzes: seedQuizzes,
   quizAttempts: seedQuizAttempts,
+  cbtTests: seedCbtTests,
+  cbtAttempts: seedCbtAttempts,
   readingResources: seedReadingResources,
   readingSubmissions: seedReadingSubmissions,
   pointEntries: seedPointEntries,
@@ -2334,6 +2621,12 @@ export const seedPaymentPublicConfig: PaymentPublicConfig = {
   testPublicKey: '',
   livePublicKey: '',
   enabled: false,
+};
+
+export const seedPlatformSettings: PlatformSettings = {
+  currentSession: '2026/2027',
+  currentTerm: 'First Term',
+  sessionHistory: [{ session: '2026/2027', term: 'First Term' }],
 };
 
 export const seedPeople: PortalPerson[] = [
@@ -2365,6 +2658,7 @@ export const SEED_SETTINGS = {
   pointsConfig: seedPointsConfig,
   engagementSettings: seedEngagementSettings,
   paymentPublicConfig: seedPaymentPublicConfig,
+  platformSettings: seedPlatformSettings,
   teacherAssignments: seedTeacherAssignments,
   people: seedPeople,
 };
@@ -2375,6 +2669,7 @@ export const useDataStore = create<DataState>()(
       students: seedStudents,
       applications: seedApplications,
       payments: seedPayments,
+      paymentApprovals: seedPaymentApprovals,
       announcements: seedAnnouncements,
       feeCategories: seedFeeCategories,
       resources: seedResources,
@@ -2386,6 +2681,8 @@ export const useDataStore = create<DataState>()(
       submissions: seedSubmissions,
       quizzes: seedQuizzes,
       quizAttempts: seedQuizAttempts,
+      cbtTests: seedCbtTests,
+      cbtAttempts: seedCbtAttempts,
       readingResources: seedReadingResources,
       readingSubmissions: seedReadingSubmissions,
       pointEntries: seedPointEntries,
@@ -2404,6 +2701,7 @@ export const useDataStore = create<DataState>()(
       teacherAssignments: seedTeacherAssignments,
       people: JSON.parse(JSON.stringify(seedPeople)) as PortalPerson[],
       paymentPublicConfig: seedPaymentPublicConfig,
+      platformSettings: seedPlatformSettings,
       staffSignatures: {},
       setStaffSignature: () => {},
       setTeacherAssignments: (items) => set({ teacherAssignments: items }),
@@ -2452,19 +2750,52 @@ export const useDataStore = create<DataState>()(
           applications: get().applications.map((a) => (a.id === id ? { ...a, status } : a)),
         }),
       addStudent: (data) => {
-        const next = get().students.length + 1;
+        const existing = get().students;
+        const usedIds = new Set(existing.map((s) => s.id));
+        const usedAdmissions = new Set(existing.map((s) => s.admissionNo));
+        const year = new Date().getFullYear();
+        let sequence = nextAdmissionSequence(existing, year);
+        let admissionNo = '';
+        do {
+          admissionNo = `KOK/${year}/${String(sequence).padStart(3, '0')}`;
+          sequence += 1;
+        } while (usedAdmissions.has(admissionNo));
         const student: Student = {
           ...data,
-          id: `kok-${1000 + next}`,
-          admissionNo: `KOK/${new Date().getFullYear()}/${String(next).padStart(3, '0')}`,
+          id: makeStudentId(usedIds),
+          admissionNo,
           feesPaid: 0,
           enrolledAt: new Date().toISOString().slice(0, 10),
         };
-        set({ students: [student, ...get().students] });
+        set({ students: [student, ...existing] });
+      },
+      addStudents: (rows) => {
+        if (rows.length === 0) return;
+        const existing = get().students;
+        const usedIds = new Set(existing.map((s) => s.id));
+        const usedAdmissions = new Set(existing.map((s) => s.admissionNo));
+        const year = new Date().getFullYear();
+        const enrolledAt = new Date().toISOString().slice(0, 10);
+        let sequence = nextAdmissionSequence(existing, year);
+        const added: Student[] = rows.map((data) => {
+          // Ids must not depend on how many rows this signed-in user can see:
+          // division staff cannot see the other division, and reusing a hidden
+          // row's id makes the Supabase upsert fail RLS as an update.
+          const id = makeStudentId(usedIds);
+          usedIds.add(id);
+          let admissionNo = '';
+          do {
+            admissionNo = `KOK/${year}/${String(sequence).padStart(3, '0')}`;
+            sequence += 1;
+          } while (usedAdmissions.has(admissionNo));
+          usedAdmissions.add(admissionNo);
+          return { ...data, id, admissionNo, feesPaid: 0, enrolledAt };
+        });
+        set({ students: [...added, ...existing] });
       },
       updateStudent: (id, data) => set({ students: get().students.map((s) => (s.id === id ? { ...s, ...data } : s)) }),
       removeStudent: (id) => set({ students: get().students.filter((s) => s.id !== id) }),
-      recordPayment: ({ studentId, amount, method, term, reference, categoryId, categoryName }: {
+      recordPayment: ({ studentId, amount, method, term, reference, categoryId, categoryName, evidenceName, evidencePath, evidenceMime, evidenceSize, terminalId, recordedBy }: {
         studentId: string;
         amount: number;
         method: Payment['method'];
@@ -2472,6 +2803,12 @@ export const useDataStore = create<DataState>()(
         reference?: string;
         categoryId?: string;
         categoryName?: string;
+        evidenceName?: string;
+        evidencePath?: string;
+        evidenceMime?: string;
+        evidenceSize?: number;
+        terminalId?: string;
+        recordedBy?: string;
       }) => {
         const student = get().students.find((s) => s.id === studentId);
         if (!student) return;
@@ -2490,13 +2827,159 @@ export const useDataStore = create<DataState>()(
           date: new Date().toISOString().slice(0, 10),
           categoryId,
           categoryName,
+          evidenceName,
+          evidencePath,
+          evidenceMime,
+          evidenceSize,
+          terminalId,
+          recordedAt: new Date().toISOString(),
+          recordedBy,
         };
+        const nextPayments = [payment, ...get().payments];
+        // Add this payment to the student's running total. Keep any opening
+        // balance that is not in the ledger, but never let a stale local figure
+        // overwrite payments that already exist in the ledger (that would make
+        // the balance disagree with the recorded receipts).
+        const previousPaid = Number.isFinite(student.feesPaid) ? student.feesPaid : 0;
+        const ledgerPaid = get()
+          .payments.filter((p) => p.studentId === studentId)
+          .reduce((sum, p) => sum + Math.max(0, Number(p.amount) || 0), 0);
+        const nextPaid = Math.max(previousPaid, ledgerPaid) + Math.max(0, amount);
         set({
-          payments: [payment, ...get().payments],
-          students: get().students.map((s) =>
-            s.id === studentId ? { ...s, feesPaid: s.feesPaid + amount } : s,
-          ),
+          payments: nextPayments,
+          students: get().students.map((s) => (s.id === studentId ? { ...s, feesPaid: nextPaid } : s)),
         });
+      },
+      submitPaymentApproval: ({
+        studentId,
+        amount,
+        method,
+        term,
+        reference,
+        note,
+        evidenceName,
+        evidencePath,
+        evidenceMime,
+        evidenceSize,
+        submittedBy,
+        submittedByEmail,
+        submittedByRole,
+      }) => {
+        const student = get().students.find((s) => s.id === studentId);
+        if (!student) return null;
+        const stamp = Date.now().toString(36).toUpperCase();
+        const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+        const ref = (reference ?? '').trim() || `KOK-REQ-${stamp}-${rand}`;
+        const approval: PaymentApproval = {
+          id: `pa-${Date.now()}-${rand}`,
+          reference: ref,
+          studentId: student.id,
+          studentName: `${student.firstName} ${student.surname}`,
+          className: student.className,
+          division: student.division,
+          amount,
+          method,
+          term,
+          note,
+          evidenceName,
+          evidencePath,
+          evidenceMime,
+          evidenceSize,
+          status: 'Pending',
+          submittedBy,
+          submittedByEmail,
+          submittedByRole,
+          submittedAt: new Date().toISOString(),
+        };
+        set({ paymentApprovals: [approval, ...get().paymentApprovals] });
+        return approval;
+      },
+      approvePaymentApproval: (id, signer) => {
+        const approval = get().paymentApprovals.find((a) => a.id === id);
+        if (!approval) return { ok: false, error: 'Payment request not found.' };
+        if (approval.status !== 'Pending') {
+          return { ok: false, error: 'This payment request has already been reviewed.' };
+        }
+        const student = get().students.find((s) => s.id === approval.studentId);
+        if (!student) return { ok: false, error: 'The student record could not be found.' };
+        const role = signer.role;
+        const approverRoles: Role[] = [
+          'ACCOUNTANT',
+          'SUPER_ADMIN',
+          'ADMIN',
+          'ADMIN_PRIMARY',
+          'ADMIN_SECONDARY',
+          'REGISTRAR',
+        ];
+        if (!approverRoles.includes(role)) {
+          return { ok: false, error: 'Only authorised staff can approve payment requests.' };
+        }
+        const divisionScoped = signer.division && signer.division !== 'ALL';
+        if (divisionScoped && signer.division !== student.division) {
+          return { ok: false, error: 'This payment request belongs to another division.' };
+        }
+        if (
+          get().payments.some(
+            (p) => p.reference === approval.reference || p.id === approval.reference || p.id === approval.id,
+          )
+        ) {
+          return { ok: false, error: 'A payment with this reference is already in the ledger.' };
+        }
+
+        // One approval from any authorised account is final. The ledger row and
+        // the pupil's updated feesPaid are written atomically by the database
+        // trigger (finalize_payment_approval) in the same transaction as this
+        // approval update, then loaded fresh by refreshData.
+        const now = new Date().toISOString();
+        const approved: PaymentApproval = {
+          ...approval,
+          status: 'Approved',
+          approvedAt: now,
+          approvedBy: signer.name,
+          approvedByEmail: signer.email,
+          approvedByRole: role,
+          paymentReference: approval.reference,
+          reviewedAt: now,
+          reviewedBy: signer.name,
+        };
+        set({ paymentApprovals: get().paymentApprovals.map((a) => (a.id === id ? approved : a)) });
+        return { ok: true, completed: true, approval: approved };
+      },
+      rejectPaymentApproval: (id, reviewer, reason) => {
+        const approval = get().paymentApprovals.find((a) => a.id === id);
+        if (!approval) return { ok: false, error: 'Payment request not found.' };
+        if (approval.status !== 'Pending') {
+          return { ok: false, error: 'This payment request has already been reviewed.' };
+        }
+        const role = reviewer.role;
+        const eligible: Role[] = [
+          'SUPER_ADMIN',
+          'ADMIN',
+          'ADMIN_PRIMARY',
+          'ADMIN_SECONDARY',
+          'REGISTRAR',
+          'ACCOUNTANT',
+        ];
+        if (!eligible.includes(role)) {
+          return { ok: false, error: 'You are not allowed to review payment requests.' };
+        }
+        if (reviewer.division && reviewer.division !== 'ALL' && reviewer.division !== approval.division) {
+          return { ok: false, error: 'This payment request belongs to another division.' };
+        }
+        const now = new Date().toISOString();
+        const rejected: PaymentApproval = {
+          ...approval,
+          status: 'Rejected',
+          rejectedAt: now,
+          rejectedBy: reviewer.name,
+          rejectedByEmail: reviewer.email,
+          rejectedByRole: role,
+          rejectionReason: reason?.trim() || undefined,
+          reviewedAt: now,
+          reviewedBy: reviewer.name,
+        };
+        set({ paymentApprovals: get().paymentApprovals.map((a) => (a.id === id ? rejected : a)) });
+        return { ok: true, approval: rejected };
       },
       addAnnouncement: (data) => {
         const announcement: Announcement = {
@@ -2513,17 +2996,47 @@ export const useDataStore = create<DataState>()(
           ...data,
           id: `fc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         };
-        set({ feeCategories: [category, ...get().feeCategories] });
+        // A newly published category is billed to every student it applies to.
+        const { students, changed } = applyCategoryDelta(get().students, null, category);
+        set({ feeCategories: [category, ...get().feeCategories], students });
+        return changed;
       },
       updateFeeCategory: (id, data) => {
+        const current = get().feeCategories.find((category) => category.id === id);
+        if (!current) return 0;
+        const updated: FeeCategory = { ...current, ...data };
+        // Move every affected student's bill by the difference, so an increase
+        // or decrease in tuition/exam/library/etc. lands on their balance.
+        const { students, changed } = applyCategoryDelta(get().students, current, updated);
         set({
-          feeCategories: get().feeCategories.map((category) =>
-            category.id === id ? { ...category, ...data } : category,
-          ),
+          feeCategories: get().feeCategories.map((category) => (category.id === id ? updated : category)),
+          students,
         });
+        return changed;
       },
-      removeFeeCategory: (id) =>
-        set({ feeCategories: get().feeCategories.filter((category) => category.id !== id) }),
+      removeFeeCategory: (id) => {
+        const current = get().feeCategories.find((category) => category.id === id);
+        if (!current) return 0;
+        // Removing a category reverses the amount it had added to each bill.
+        const { students, changed } = applyCategoryDelta(get().students, current, null);
+        set({
+          feeCategories: get().feeCategories.filter((category) => category.id !== id),
+          students,
+        });
+        return changed;
+      },
+      recalculateStudentFees: () => {
+        const categories = get().feeCategories;
+        let changed = 0;
+        const students = get().students.map((student) => {
+          const total = feeScheduleTotal(categories, student);
+          if (total === student.feesTotal) return student;
+          changed += 1;
+          return { ...student, feesTotal: total };
+        });
+        set({ students });
+        return changed;
+      },
       addResource: (data) => {
         const resource: LibraryResource = { ...data, id: `res-${Date.now()}` };
         set({ resources: [resource, ...get().resources] });
@@ -2711,6 +3224,55 @@ export const useDataStore = create<DataState>()(
         });
         return attempt;
       },
+      addCbtTest: (data) => {
+        const test: CbtTest = {
+          ...data,
+          id: `cbt-${Date.now()}`,
+          createdAt: new Date().toISOString(),
+        };
+        set({ cbtTests: [test, ...get().cbtTests] });
+      },
+      updateCbtTest: (id, data) =>
+        set({
+          cbtTests: get().cbtTests.map((t) => (t.id === id ? { ...t, ...data } : t)),
+        }),
+      removeCbtTest: (id) => set({ cbtTests: get().cbtTests.filter((t) => t.id !== id) }),
+      submitCbtAttempt: ({ testId, studentId, answers, startedAt, timeSpentSeconds }) => {
+        const test = get().cbtTests.find((t) => t.id === testId);
+        if (!test) return null;
+        const prior = get().cbtAttempts.filter(
+          (a) => a.testId === testId && a.studentId === studentId,
+        );
+        if (prior.length >= Math.max(1, test.attemptsAllowed)) return null;
+        const { score, total } = autoScore(test.questions, answers);
+        const attempt: CbtAttempt = {
+          id: `cba-${Date.now()}`,
+          testId,
+          studentId,
+          startedAt,
+          submittedAt: new Date().toISOString(),
+          timeSpentSeconds,
+          answers,
+          score,
+          total,
+        };
+        const perfect = total > 0 && score === total;
+        const pointEntry: PointEntry | null = perfect
+          ? {
+              id: `pt-${Date.now()}`,
+              studentId,
+              points: get().pointsConfig.perfectQuiz,
+              reason: `Scored 100% in CBT: ${test.title}`,
+              category: 'Quiz',
+              date: dateOffset(0),
+            }
+          : null;
+        set({
+          cbtAttempts: [attempt, ...get().cbtAttempts],
+          pointEntries: pointEntry ? [pointEntry, ...get().pointEntries] : get().pointEntries,
+        });
+        return attempt;
+      },
       addReadingResource: (data) => {
         const resource: ReadingResource = { ...data, id: `read-${Date.now()}` };
         set({ readingResources: [resource, ...get().readingResources] });
@@ -2887,6 +3449,52 @@ export function feeStatus(student: Student): 'Paid' | 'Part paid' | 'Outstanding
   if (student.feesPaid >= student.feesTotal) return 'Paid';
   if (student.feesPaid <= 0) return 'Outstanding';
   return 'Part paid';
+}
+
+/** A category applies to a student when the division matches (or is shared)
+ *  and the optional class target matches. */
+function categoryApplies(category: FeeCategory, student: Student) {
+  if (category.division && category.division !== student.division) return false;
+  const target = (category.className ?? '').trim().toLowerCase();
+  if (target && target !== student.className.trim().toLowerCase()) return false;
+  return true;
+}
+
+/** Total a student should be billed from the published schedule. Optional
+ *  boarding is excluded because it only applies to boarders. */
+export function feeScheduleTotal(categories: FeeCategory[], student: Student) {
+  return categories
+    .filter((category) => category.isActive && category.type !== 'boarding' && categoryApplies(category, student))
+    .reduce((sum, category) => sum + category.amount, 0);
+}
+
+/**
+ * Propagate a fee-category change onto student bills.
+ *
+ * The schedule and the students' `feesTotal` used to be independent, so editing
+ * tuition changed nothing for families. This applies only the *difference*
+ * (new amount minus old amount) to every student the category covers, which
+ * preserves each pupil's individual bill while making increases/decreases take
+ * effect across the board.
+ */
+function applyCategoryDelta(
+  students: Student[],
+  previous: FeeCategory | null,
+  next: FeeCategory | null,
+): { students: Student[]; changed: number } {
+  if (!previous && !next) return { students, changed: 0 };
+  let changed = 0;
+
+  const updated = students.map((student) => {
+    let delta = 0;
+    if (previous?.isActive && categoryApplies(previous, student)) delta -= previous.amount;
+    if (next?.isActive && categoryApplies(next, student)) delta += next.amount;
+    if (!delta) return student;
+    changed += 1;
+    return { ...student, feesTotal: Math.max(0, Math.round(student.feesTotal + delta)) };
+  });
+
+  return { students: updated, changed };
 }
 
 const normaliseAnswer = (value: string) =>

@@ -38,7 +38,7 @@ function Hero() {
   return (
     <section className="relative overflow-hidden bg-white">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_10%,rgba(254,209,4,0.18),transparent_45%),radial-gradient(circle_at_10%_90%,rgba(238,1,1,0.08),transparent_45%)]" />
-      <div className="container-site relative grid items-center gap-12 py-14 sm:py-20 lg:grid-cols-[1.15fr_0.85fr] lg:py-24">
+      <div className="container-site relative grid items-center gap-10 py-10 sm:py-14 lg:grid-cols-[1.15fr_0.85fr] lg:py-16">
         <div className="animate-fade-up">
           <span className="section-eyebrow">
             <span className="h-1.5 w-1.5 rounded-full bg-brand-red" />
@@ -74,7 +74,7 @@ function Hero() {
               Discover King of Kings
             </Link>
           </div>
-          <dl className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-black/5 pt-6">
+          <dl className="mt-8 grid max-w-lg grid-cols-3 gap-4 border-t border-black/5 pt-6">
             {[
               { k: 'Nursery – SSS 3', v: 'One learning journey' },
               { k: '2 Divisions', v: 'One school family' },
@@ -129,7 +129,7 @@ function Hero() {
 
 function Divisions() {
   return (
-    <section className="bg-brand-cream/60 py-16 sm:py-20">
+    <section className="bg-brand-cream/60 py-10 sm:py-14">
       <div className="container-site">
         <Reveal>
           <SectionHeading
@@ -140,7 +140,7 @@ function Divisions() {
           />
         </Reveal>
 
-        <div className="mt-10 grid gap-6 lg:grid-cols-2">
+        <div className="mt-8 grid gap-6 lg:grid-cols-2">
           {divisions.map((d, i) => {
             const gold = d.accent === 'gold';
             return (
@@ -204,7 +204,7 @@ function Divisions() {
 
 function StatsBand() {
   return (
-    <section className="bg-brand-ink py-10">
+    <section className="bg-brand-ink py-8">
       <div className="container-site grid grid-cols-2 gap-6 sm:grid-cols-4">
         {stats.map((s) => (
           <Reveal key={s.label} className="text-center">
@@ -218,43 +218,76 @@ function StatsBand() {
 }
 
 function WhyChoose() {
+  const promises = [
+    { icon: 'Users', title: 'Known by name', detail: 'Small classes and strong pastoral care' },
+    { icon: 'Award', title: 'Challenged at the right level', detail: 'Support and stretch for every learner' },
+    { icon: 'HeartHandshake', title: 'Supported to grow', detail: 'Confidence, competence and character' },
+  ];
+
   return (
-    <section className="py-16 sm:py-24">
+    <section className="py-10 sm:py-14">
       <div className="container-site">
-        <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <Reveal>
             <SectionHeading
               eyebrow="Why King of Kings"
               title="An education that shapes the whole child"
               intro="We combine academic rigour with character formation, pastoral care and modern digital tools — so learners leave us prepared for far more than exams."
             />
-            <div className="mt-8 rounded-2xl bg-brand-ink p-6 text-white">
-              <p className="font-display text-lg font-bold text-brand-gold">Our promise</p>
-              <p className="mt-2 text-sm leading-7 text-white/70">
-                Every child is known by name, challenged at the right level and supported to grow in confidence,
-                competence and character.
-              </p>
-              <Link to="/about" className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-brand-gold hover:underline">
-                Read our story
-                <Icon name="ArrowRight" className="h-4 w-4" />
-              </Link>
-            </div>
           </Reveal>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            {whyChoose.map((item, i) => (
-              <Reveal key={item.title} delay={i * 0.05}>
-                <div className="card h-full p-6 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-gold/15 text-brand-gold-dark">
-                    <Icon name={item.icon} className="h-5 w-5" />
-                  </div>
-                  <h3 className="mt-4 text-base font-bold text-brand-ink">{item.title}</h3>
-                  <p className="mt-2 text-[13px] leading-6 text-slate-600">{item.body}</p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
+          <Reveal>
+            <Link to="/about" className="link-underline shrink-0 text-sm">
+              Read our story
+              <Icon name="ArrowRight" className="h-4 w-4" />
+            </Link>
+          </Reveal>
         </div>
+
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {whyChoose.map((item, i) => (
+            <Reveal key={item.title} delay={i * 0.05}>
+              <div className="card h-full p-5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg sm:p-6">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-gold/15 text-brand-gold-dark">
+                  <Icon name={item.icon} className="h-5 w-5" />
+                </div>
+                <h3 className="mt-4 text-base font-bold text-brand-ink">{item.title}</h3>
+                <p className="mt-2 text-[13px] leading-6 text-slate-600">{item.body}</p>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+
+        <Reveal>
+          <div className="relative mt-5 overflow-hidden rounded-2xl bg-brand-ink p-6 text-white sm:p-7">
+            <div className="absolute inset-0 crest-grid opacity-50" />
+            <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-brand-red/25 blur-2xl" />
+            <div className="relative grid gap-5 lg:grid-cols-[1.05fr_1fr] lg:items-center">
+              <div>
+                <p className="font-display text-xl font-bold text-brand-gold">Our promise</p>
+                <p className="mt-2 max-w-2xl text-sm leading-7 text-white/70">
+                  Every child is known by name, challenged at the right level and supported to grow in confidence,
+                  competence and character.
+                </p>
+              </div>
+              <ul className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
+                {promises.map((promise) => (
+                  <li
+                    key={promise.title}
+                    className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5"
+                  >
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-gold/15 text-brand-gold">
+                      <Icon name={promise.icon} className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[12px] font-bold text-white">{promise.title}</span>
+                      <span className="block text-[11px] leading-5 text-white/55">{promise.detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </Reveal>
       </div>
     </section>
   );
@@ -262,7 +295,7 @@ function WhyChoose() {
 
 function Journey() {
   return (
-    <section className="relative overflow-hidden bg-brand-cream/70 py-16 sm:py-20">
+    <section className="relative overflow-hidden bg-brand-cream/70 py-10 sm:py-14">
       <div className="container-site">
         <Reveal>
           <SectionHeading
@@ -272,7 +305,7 @@ function Journey() {
             align="center"
           />
         </Reveal>
-        <div className="relative mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="absolute left-0 right-0 top-8 hidden h-0.5 bg-gradient-to-r from-brand-gold via-brand-red to-brand-gold lg:block" />
           {journey.map((step, i) => (
             <Reveal key={step.label} delay={i * 0.08} className="relative">
@@ -300,7 +333,7 @@ function LifeAtSchool() {
     { icon: 'Library', title: 'Library & research', span: '', tone: 'light' },
   ];
   return (
-    <section className="py-16 sm:py-24">
+    <section className="py-10 sm:py-14">
       <div className="container-site">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <Reveal>
@@ -318,7 +351,7 @@ function LifeAtSchool() {
           </Reveal>
         </div>
 
-        <div className="mt-10 grid auto-rows-[150px] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-8 grid auto-rows-[150px] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {tiles.map((tile, i) => (
             <Reveal key={tile.title} delay={i * 0.05} className={tile.span}>
               <div
@@ -363,7 +396,7 @@ function NewsAndEvents() {
     .filter((item) => item.published)
     .sort((a, b) => a.date.localeCompare(b.date));
   return (
-    <section className="bg-slate-50 py-16 sm:py-24">
+    <section className="bg-slate-50 py-10 sm:py-14">
       <div className="container-site">
         <div className="grid gap-10 lg:grid-cols-[1.2fr_0.8fr]">
           <div>
@@ -447,7 +480,7 @@ function NewsAndEvents() {
 function Testimonials() {
   const testimonials = useSiteContentStore((s) => s.content.testimonials).filter((item) => item.published);
   return (
-    <section className="py-16 sm:py-24">
+    <section className="py-10 sm:py-14">
       <div className="container-site">
         <Reveal>
           <SectionHeading
@@ -457,7 +490,7 @@ function Testimonials() {
             align="center"
           />
         </Reveal>
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {testimonials.map((t, i) => (
             <Reveal key={t.quote} delay={i * 0.06}>
               <figure className="card flex h-full flex-col p-6">
@@ -483,10 +516,10 @@ function Testimonials() {
 function FinalCTA() {
   const settings = useSiteContentStore((s) => s.content.settings);
   return (
-    <section className="pb-20">
+    <section className="pb-10 sm:pb-14">
       <div className="container-site">
         <Reveal>
-          <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-brand-red via-brand-red-dark to-brand-ink px-6 py-14 text-center sm:px-12">
+          <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-brand-red via-brand-red-dark to-brand-ink px-6 py-10 text-center sm:px-12 sm:py-12">
             <div className="absolute inset-0 crest-grid opacity-30" />
             <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-brand-gold/30 blur-3xl" />
             <div className="relative mx-auto max-w-2xl">
