@@ -230,6 +230,10 @@ as $$
 $$;
 
 -- Which collections a staff member may manage (insert/update/delete).
+-- Teachers can read settings (points, engagement schedules, teacher class
+-- assignments) but must never write them: `settings:teacherAssignments`
+-- decides which classes a teacher may announce to, so write access there
+-- would let a teacher assign themselves any class. Settings stay admin-only.
 create or replace function public.can_manage(coll text)
 returns boolean
 language sql
@@ -250,7 +254,7 @@ as $$
       'readingResources', 'results', 'attendance', 'competitions',
       'competitionScores', 'devotionals', 'characterChallenges',
       'characterNominations', 'pointEntries', 'studentBadges', 'submissions',
-      'redemptions', 'settings'
+      'redemptions'
     )
     else false
   end
